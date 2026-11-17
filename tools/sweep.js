@@ -39,6 +39,14 @@ window.__log = []; window.__done = false;
       leaveSoundLesson(); RUN = null; startRun([{ intro: 'soundwords', key: 1 }, { id: soundLessonWords(CONTENT.sounds[0])[0], mode: 'new' }]); n++; await sleep(120); stopVoice();
       if (!document.querySelector('.stage')) log.push('NO STAGE ' + tag + ' soundwords'); } catch (e) { log.push('THROW ' + tag + ' sounds: ' + e.message); }
     SOUND = null; RUN = null;
+    /* the five practice challenges of every sound lesson open with five words; the wordmark leaves one for good */
+    for (const L of CONTENT.sounds) for (let k = 0; k < 5; k++) { try { startPractice(L.n, k); n++; await sleep(40); stopVoice();
+      if (!document.querySelector('.stage.practice') || PRAC.words.length < 5) log.push('BAD PRACTICE ' + tag + ' lesson ' + L.n + ' #' + (k + 1));
+      leavePractice(); } catch (e) { log.push('THROW ' + tag + ' practice ' + L.n + '/' + k + ': ' + e.message); PRAC = null; } }
+    try { startPractice(1, 4); await sleep(60); goHome(); await sleep(5600);
+      if (PRAC || document.querySelector('.stage.practice')) log.push('PRACTICE CAME BACK after home ' + tag); } catch (e) { log.push('THROW ' + tag + ' practice home: ' + e.message); }
+    /* video buttons tapped before the player is ready must not throw */
+    try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400; s += 2) SOUND.onTime(s); leaveSoundLesson(); n++; } catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
     for (const tab of ['today','words','progress']) { try { TAB = tab; RUN = null; render(); n++; } catch (e) { log.push('THROW ' + tag + ' tab ' + tab + ': ' + e.message); } }
     const bad = document.body.textContent.includes('[object') || document.body.textContent.includes('undefined');
     log.push(tag + ' screens ' + n + (bad ? ' | STRAY TEXT ([object / undefined) on page' : ''));

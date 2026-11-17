@@ -149,7 +149,7 @@ function soundLessonScreen() {
   /* under the video, the learning layer (his word: "use the underneath area for more tips and
      repetition advice like the arabic app"): what is happening now, the lesson's blocks to tap
      and loop, the Spanish-speaker tip, and how to practise */
-  const blockRows = h('div', { class: 'list blocklist' }, blocks.map(b => { const row = h('button', { class: 'wrow', onclick: () => { seek(b.t); S.yt.playVideo(); } },
+  const blockRows = h('div', { class: 'list blocklist' }, blocks.map(b => { const row = h('button', { class: 'wrow', onclick: () => { seek(b.t); playVid(); } },
     h('span', { class: 'd' }, fmtTime(b.t)), h('span', { class: 'g' }, P.lang === 'es' ? b.es : b.en)); row._block = b; return row; }));
   const blocksCard = blocks.length ? h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, t('so_blocks')), blockRows) : null;
   const tipsCard = h('div', { class: 'card' },
@@ -169,14 +169,17 @@ function soundLessonScreen() {
   setRate(P.soundsRate || RATES.normal);
   Object.assign(S.ui, { box, fill, timeEl, playBtn, loopBtn, live, coachEl });
   renderLive(null);
+  /* the player is only usable once YouTube says it is ready: a tap before that must not throw */
+  function playVid() { if (S.ready) S.yt.playVideo(); }
+  function pauseVid() { if (S.ready) S.yt.pauseVideo(); }
   const dur = () => (S.ready && S.yt.getDuration()) || L.duration;
   const time = () => S.ready ? S.yt.getCurrentTime() : 0;
   const seek = s => { if (!S.ready) return; s = Math.max(0, Math.min(dur(), s)); S.yt.seekTo(s, true); onTime(s); };
-  const toggle = () => { if (!S.ready) return; coachEl.hidden = true; S.yt.getPlayerState() === 1 ? S.yt.pauseVideo() : S.yt.playVideo(); };
+  const toggle = () => { if (!S.ready) return; coachEl.hidden = true; S.yt.getPlayerState() === 1 ? pauseVid() : playVid(); };
   const toggleLoop = () => {
     if (S.loop) { S.loop = null; loopBtn.classList.remove('on'); return; }
     const b = S.cur; if (!b) return;
-    S.loop = { a: b.t, b: b.end }; loopBtn.classList.add('on'); seek(b.t); S.yt.playVideo();
+    S.loop = { a: b.t, b: b.end }; loopBtn.classList.add('on'); seek(b.t); playVid();
   };
   function onState(playing, ended) {
     box.classList.toggle('playing', playing);
@@ -187,12 +190,12 @@ function soundLessonScreen() {
     if (!SOUND || SOUND !== S) return;
     fill.style.width = (100 * s / dur()) + '%'; timeEl.textContent = fmtTime(s) + ' / ' + fmtTime(dur());
     if (Math.floor(s) % 5 === 0) { st.pos[L.n] = Math.max(st.pos[L.n] || 0, s); save(); }
-    if (S.loop && s >= S.loop.b) S.yt.seekTo(S.loop.a, true);
+    if (S.loop && s >= S.loop.b && S.ready) S.yt.seekTo(S.loop.a, true);
     let cur = null; for (const b of blocks) { if (b.t <= s) cur = b; else break; }
     if (cur !== S.cur) { S.cur = cur; renderLive(cur); for (const row of S.ui.blockRows.children) row.classList.toggle('now', row._block === cur); }
     if (cur && cur.marks) litMark(cur, s);
     /* the coach: a "repeat after me" block just ended, so you say it before the lesson moves on */
-    if (S.coach && cur && cur.coach && s >= cur.end - 0.4 && S.coachFor !== cur && !S.loop) { S.coachFor = cur; S.yt.pauseVideo(); showCoach(cur); }
+    if (S.coach && cur && cur.coach && s >= cur.end - 0.4 && S.coachFor !== cur && !S.loop) { S.coachFor = cur; pauseVid(); showCoach(cur); }
   }
   S.onTime = onTime;   // the timeline hook, so tests can drive the clock without YouTube
   function litMark(b, s) {
@@ -206,7 +209,7 @@ function soundLessonScreen() {
       h('div', { class: 'eyebrow' }, b.kind === 'say' ? t('so_say') : b.kind === 'rule' ? t('so_rule') : t('so_lesson', { n: L.n })),
       h('p', { class: 'lead' }, P.lang === 'es' ? b.es : b.en),
       b.marks ? h('div', { class: 'letters', translate: 'no', lang: 'en' }, b.marks.map(m => h('span', null, m.x))) : null,
-      h('div', { class: 'row' }, btn(t('so_again'), () => { seek(b.t); S.yt.playVideo(); }, 'ghost small')));
+      h('div', { class: 'row' }, btn(t('so_again'), () => { seek(b.t); playVid(); }, 'ghost small')));
   }
   function showCoach(b) {
     const words = coachWords(b.coach);
@@ -229,9 +232,9 @@ function soundLessonScreen() {
     mount(coachEl, h('div', { class: 'eyebrow ok' }, t('so_coach')),
       h('div', { class: 'row' }, words.map(w => h('button', { class: 'linkish', translate: 'no', lang: 'en', onclick: () => say('en', w.en) }, w.en))),
       heard,
-      h('div', { class: 'actions' }, btn(t('so_again'), () => { seek(b.t); coachEl.hidden = true; EAR.stop(); S.yt.playVideo(); }, 'ghost'), btn(t('so_hear'), hear, 'ghost'),
+      h('div', { class: 'actions' }, btn(t('so_again'), () => { seek(b.t); coachEl.hidden = true; EAR.stop(); playVid(); }, 'ghost'), btn(t('so_hear'), hear, 'ghost'),
         canSay() ? btn(t('so_check'), check, 'ghost') : null,
-        primary(t('so_continue'), () => { coachEl.hidden = true; EAR.stop(); S.yt.playVideo(); })));
+        primary(t('so_continue'), () => { coachEl.hidden = true; EAR.stop(); playVid(); })));
     coachEl.hidden = false;
   }
   loadYT().then(() => {

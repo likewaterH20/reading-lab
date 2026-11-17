@@ -82,7 +82,7 @@ function learnerCard(L) {
     el('div', 'row', el('h2', null, L.name), el('span', 'note ago' + (stale ? ' stale' : ''), 'last practice ' + ago(d.lastActive || L.updated))),
     minutesBlock(d),
     el('div', 'stats',
-      el('div', 'stat', el('b', null, d.level + ' / ' + (d.of || 13)), el('span', null, 'reading level' + (d.placed ? ' (started ' + d.placed + ')' : ''))),
+      el('div', 'stat', el('b', null, (d.level || 1) + ' / ' + (d.of || 13)), el('span', null, 'reading level' + (d.placed ? ' (started ' + d.placed + ')' : ''))),
       el('div', 'stat', el('b', null, (d.soundsDone || 0) + ' / 12'), el('span', null, 'sound lessons')),
       el('div', 'stat', el('b', null, d.owned || 0), el('span', null, 'words owned')),
       el('div', 'stat', el('b', null, d.days || 0), el('span', null, 'days practised'))),

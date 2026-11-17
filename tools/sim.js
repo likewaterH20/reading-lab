@@ -37,6 +37,11 @@ window.__simDone = false; window.__simReport = null;
     window.autoNext = (host, fn) => realAuto(host, fn, 25);
     window.wait = ms => sleep(Math.min(ms, 10));
   }
+  /* the pane has no microphone: Mateo takes the no-mic path everywhere (mock-sr would otherwise open the out-loud read) */
+  MIC.srOff = true;
+  /* the practice challenges pace themselves with real timers (0.7 s after a right answer, 5 s quick ear): run them ten times faster */
+  const realST = window.setTimeout;
+  if (S.fast) window.setTimeout = (fn, ms, ...a) => realST(fn, ms >= 400 ? ms / 10 : ms, ...a);
 
   /* ---- Mateo's head ---- */
   const known = {};            // id -> 0..1 how well he knows the word
@@ -167,9 +172,7 @@ window.__simDone = false; window.__simReport = null;
   const clickText = rx => { const b = btnBy(rx); if (b) b.click(); return !!b; };
   clickText(S.lang === 'es' ? /^Español$/ : /^English/); await sleep(30);
   clickText(/^(Sí|Yes)/); await sleep(30);
-  for (const ind of S.inds) { const c = CONTENT.industries.find(x => x.id === ind); const b = btnBy(new RegExp('^' + (c[S.lang] || c.en) + '$')); if (b) b.click(); await sleep(20); }
-  clickText(/^(Next|Siguiente)$/); await sleep(30);
-  const when = $('main .choice'); if (when) when.click(); await sleep(50);
+  /* onboarding is language, can you read, placement (10/20); job words are picked in Profile, so they are set after it */
   const placeLog = [];
   for (let i = 0; i < 12 && OB && OB.place && !OB.startGrade; i++) {
     const level = OB.place.pos;
@@ -187,7 +190,56 @@ window.__simDone = false; window.__simReport = null;
   R.placement = { items: placeLog.join(' '), placed: OB && OB.startGrade, wpmEst: OB && OB.place && OB.place.wpmEst };
   clickText(/^(Start|Empezar)$/); await sleep(50);
   if (!P) { issue(0, 'onboarding did not finish', text()); P = { lang: S.lang, level: 'reader', inds: S.inds, when: 'when_night', created: Date.now(), grade: S.ability, passed: {} }; save(); }
+  /* lesson 1 of the Sounds of English opens by itself after onboarding; he comes back to it on day 1 */
+  if (SOUND) leaveSoundLesson();
+  P.inds = S.inds.filter(id => CONTENT.industries.some(x => x.id === id)); P.order = null; save();
   SHIFT = 0; TAB = 'today';
+
+  /* ---- the Sounds of English: one lesson a day. Watch (Done watching), then the five practice challenges ---- */
+  const pracRight = () => chance(0.9);
+  async function drivePractice(day) {
+    let steps = 0, stuck = 0;
+    while (PRAC && !PRAC.over && steps < 80) {
+      const A = PRAC, i = A.i, it = A.words[i];
+      await sleep(30);
+      if (PRAC !== A || A.over || A.i !== i) continue;
+      const ok = pracRight();
+      const choices = $$('.stage.practice .choice'), inp = $('.stage.practice input.answer');
+      if (choices.length && !choices.some(c => /right|wrong/.test(c.className))) {
+        const c = A.kind === 'find' ? A.L.chunks.find(x => it.en.includes(x)) : it.en;
+        const right = choices.find(b => b.textContent.trim() === c);
+        if (!right) { issue(day, 'practice: right answer not among the choices', A.kind + ' ' + it.en + ' | ' + choices.map(b => b.textContent).join(',')); leavePractice(); return steps; }
+        (ok ? right : choices.find(b => b !== right)).click(); steps++;
+      } else if (inp && !$('.stage.practice .diff')) { typeInto(inp, ok ? it.en : misspell(it.en)); steps++; }
+      else if (!choices.length && !inp) { issue(day, 'practice: nothing to answer', A.kind + ' ' + text()); leavePractice(); return steps; }
+      /* wait for the next word or the end screen */
+      let w = 0; while (PRAC === A && !A.over && A.i === i && w++ < 60) await sleep(30);
+      if (w >= 60) { if (++stuck > 2) { issue(day, 'STUCK in practice ' + A.kind, text()); leavePractice(); return steps; } }
+    }
+    return steps;
+  }
+  async function soundsDay(day) {
+    if (soundsDone()) return { steps: 0, fails: 0 };
+    const doneBefore = soundsState().done.length; let steps = 0, fails = 0;
+    for (let guard = 0; guard < 14 && soundsState().done.length === doneBefore; guard++) {
+      PRAC = null; RUN = null; TAB = 'today'; render(); await sleep(30);
+      const b = $('.card.main [data-primary]');
+      if (!b) { issue(day, 'no button on the Sounds card', text()); break; }
+      b.click(); await sleep(40);
+      if (SOUND) {
+        const fin = $('main .actions [data-primary]');
+        if (!fin) { issue(day, 'no Done watching button', text()); leaveSoundLesson(); break; }
+        fin.click(); await sleep(40);
+        if (SOUND) { issue(day, 'Done watching did not close the lesson', text()); leaveSoundLesson(); break; }
+      } else if (PRAC) {
+        steps += await drivePractice(day);
+        const last = LOG.filter(x => x.kind === 'soundpractice').pop(); if (last && !last.pass) fails++;
+        if (!$('.stage.practice .pdots.big')) issue(day, 'no practice result screen', text());
+      } else { issue(day, 'Sounds card button opened nothing', text()); break; }
+    }
+    PRAC = null; document.body.classList.remove('running');
+    return { steps, fails };
+  }
 
   const errsAt = () => (window.__errs || []).length;
   for (let day = 1; day <= S.days; day++) {
@@ -197,13 +249,16 @@ window.__simDone = false; window.__simReport = null;
     /* a new week: the report card comes first; he reads it and taps Got it */
     const ok = btnBy(/^(Got it|Entendido)$/); if (ok) { ok.click(); await sleep(30); }
     const gradeBefore = P.grade, ownedBefore = ownedIds().length;
-    const go = btnBy(/^(Start today's session|Empezar la sesión de hoy|One more round|Una ronda más)$/);
+    const snd = await soundsDay(day);
+    TAB = 'today'; render(); await sleep(30);
+    /* the level card's one action: today's practice (or one more round) */
+    const go = $('.levelcard .actions button');
     let steps = 0, sessions = 0;
     if (go) { go.click(); sessions++; steps += await drive(day, 'daily'); }
     else issue(day, 'no session button on home', text());
     /* the end screen may offer the fix; drive() handled it if he took it. Then the daily read, once. */
     render(); await sleep(30);
-    const dr = btnBy(/^(Read|Leer)$/);
+    const dr = $('.levelcard .dr-row button');
     if (dr) { dr.click(); await sleep(30); steps += await drive(day, 'daily read', 60); }
     else issue(day, 'no daily read button', text());
     render(); await sleep(30);
@@ -213,6 +268,7 @@ window.__simDone = false; window.__simReport = null;
       items: d.graded || 0, firstTry: d.graded ? Math.round(100 * (d.first || 0) / d.graded) : null,
       speed: sk.speed.v != null ? Math.round(100 * sk.speed.v) : null, spelling: sk.spelling.v != null ? Math.round(100 * sk.spelling.v) : null,
       focus: weakest(2).join('+') || '', pattern: topPattern() || '', practice: P.practice ? 'yes' : '',
+      sounds: soundsState().done.length, pracSteps: snd.steps, pracFails: snd.fails,
       steps, minutes: Math.round(PSHIFT / 60000 * 10) / 10, errors: errsAt() - e0 });
     wpm = Math.round(wpm + 2 + rnd() * 2);   // he gets a little faster every day he reads
   }
@@ -220,6 +276,6 @@ window.__simDone = false; window.__simReport = null;
     opens: LOG.filter(x => x.kind === 'open').length, reads: LOG.filter(x => x.kind === 'read').length, passes: LOG.filter(x => x.kind === 'read' && x.pass).length,
     weekly: (() => { try { return weeklyReport().innerText.replace(/\s+/g, ' ').slice(0, 300); } catch (e) { return 'THROW ' + e.message; } })() };
   R.errs = (window.__errs || []).slice();
-  window.Date = RealDate; performance.now = realPerf;
+  window.Date = RealDate; performance.now = realPerf; window.setTimeout = realST;
   window.__simReport = R; window.__simDone = true;
 })();

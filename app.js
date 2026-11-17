@@ -53,6 +53,7 @@ const dayNumber = () => Math.max(1, Object.keys(DAYS).filter(k => DAYS[k].n > 0)
 /* ============================ SHELL ============================ */
 function render() {
   stopVoice();
+  if (micTest.stop) { const st = micTest.stop; micTest.stop = null; st(); }   // leaving the mic test always switches the mic off
   const nav = $('#nav');
   const inRun = !!RUN;
   document.body.classList.toggle('running', inRun || !P);
@@ -92,6 +93,8 @@ function autoNext(host, fn, ms = 1300) {
 function goHome() {
   stopVoice();
   if (typeof SOUND !== 'undefined' && SOUND) leaveSoundLesson();
+  /* a practice challenge left running came back over the home screen a few seconds later and logged a miss */
+  if (typeof PRAC !== 'undefined' && PRAC) { PRAC.over = true; PRAC = null; }
   if (RUN) { if (RUN.reader) try { RUN.reader.stop(); } catch {} RUN = null; releaseMic(); }
   if (typeof EAR !== 'undefined') EAR.stop();
   document.body.classList.remove('running');
@@ -173,9 +176,9 @@ function onboarding() {
   P = null; const tl = id => (UI[id][OB.lang] || UI[id].en);
   /* opened from a coach link: a name, and plain words that the coach sees the progress */
   if (OB.step === 'name') {
-    const inp = h('input', { class: 'answer', type: 'text', autocomplete: 'given-name', maxlength: 40, placeholder: tl('nm_ph') });
+    const inp = h('input', { class: 'answer', type: 'text', autocomplete: 'given-name', maxlength: 40, placeholder: tl('nm_ph'), 'data-enter': '1' });
     const goOn = () => { const v = inp.value.trim(); if (!v) return inp.focus(); OB.name = v; go('read'); };
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') goOn(); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goOn(); } });
     screen(h('h1', null, tl('nm_q')), inp, h('p', { class: 'note' }, tl('nm_share')), h('div', { class: 'actions' }, primary(tl('next'), goOn)));
     return inp.focus();
   }
@@ -240,7 +243,7 @@ function mazeItem(g, usedSentences) {
   return mazeFromPassages(CONTENT.levels[g - 1].passages, g, usedSentences);
 }
 function mazeFromPassages(passages, g, usedSentences) {
-  const sents = passages.flatMap(p => p.text.split(/(?<=[.!?])\s+/)).filter(s => { const n = s.split(' ').length; return n >= 8 && n <= 24 && !usedSentences.has(s); });
+  const sents = passages.flatMap(p => p.text.replace(/([.!?])\s+/g, '$1\u0001').split('\u0001')).filter(s => { const n = s.split(' ').length; return n >= 8 && n <= 24 && !usedSentences.has(s); });
   for (const s of shuffle(sents)) {
     const ws = s.split(' ');
     const idx = ws.map((w, i) => i).filter(i => i > 0 && /^[a-z]{4,}[.,!?;:]?$/.test(ws[i]));
@@ -474,8 +477,10 @@ function levelTile(L) {
 }
 /* One level at a time: your current level, and the ones you have done behind
    it. Levels ahead stay hidden until you open them. */
-let LVIEW = null;
+let LVIEW = null, LVGRADE = null;
 function levelCard(today) {
+  /* whenever your level changes (a test passed, a level opened by practice, a fresh start), the card goes to it */
+  if (LVGRADE !== P.grade) { LVIEW = P.grade; LVGRADE = P.grade; }
   if (LVIEW == null || LVIEW > P.grade || LVIEW < 1) LVIEW = P.grade;
   const g = LVIEW, L = CONTENT.levels[g - 1];
   const ids = levelItems(g);
@@ -523,6 +528,8 @@ function startRun(q) {
 }
 function endRun() {
   const r = RUN; RUN = null;
+  /* home goes back to your own level: after a level opened, the card stayed on the old one and offered a replay, with today's practice and the daily read gone until a reload */
+  LVIEW = null;
   /* leaving a session must never leave the microphone listening */
   if (r.reader) try { r.reader.stop(); } catch {}
   releaseMic();
@@ -1462,10 +1469,13 @@ async function micTest() {
   screen(h('div', { class: 'eyebrow' }, t('mt_title')), h('h2', null, t('mt_say')), meter, heardEl, verdict,
     h('div', { class: 'actions' }, btn(t('mt_again'), () => { stop(); micTest(); }, 'ghost'), primary(t('close_x'), close)));
   let stream = null, iv = null, r = null, peak = 0, words = '';
-  const stop = () => { clearInterval(iv); try { r && r.stop(); } catch {} if (stream) stream.getTracks().forEach(x => x.stop()); };
+  let dead = false;
+  const stop = () => { dead = true; clearInterval(iv); try { r && r.stop(); } catch {} if (stream) stream.getTracks().forEach(x => x.stop()); if (micTest.stop === stop) micTest.stop = null; };
+  micTest.stop = stop;
   if (!micPossible()) { verdict.textContent = t('mt_nosr'); return; }
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true } }); }
   catch (e) { verdict.textContent = t('mt_denied'); MIC.denied = true; return; }
+  if (dead) { stream.getTracks().forEach(x => x.stop()); return; }   // closed while the permission box was up
   MIC.denied = false; MIC.srOff = false;
   const ctx = audioCtx(); if (ctx.state === 'suspended') await ctx.resume();
   const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
@@ -1478,7 +1488,7 @@ async function micTest() {
     try { r.start(); } catch {}
   }
   setTimeout(() => {
-    if (!document.body.contains(meter)) return;
+    if (dead) return;
     verdict.textContent = words ? t('mt_ok') : peak < 0.015 ? t('mt_quiet') : SR ? t('mt_nowords') : t('mt_nosr');
     stop();
   }, 8000);

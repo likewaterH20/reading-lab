@@ -143,6 +143,9 @@ async function practiceFlow(host, e) {
   function finish() {
     if (!alive(my)) return;
     let wcpm, acc = null, missed = [];
+    let quiet = silent;
+    /* the mic gave up mid-read: time it on the silent clock instead of blocking Done for good */
+    if (reader && reader.peek().failed) { reader.stop(); reader = null; RUN.reader = null; quiet = true; }
     if (reader) {
       const pk = reader.peek();
       if (pk.reached < pk.all * 0.9) { note.textContent = t('rd_read_all'); note.classList.add('warn'); return; }
@@ -154,16 +157,17 @@ async function practiceFlow(host, e) {
       wcpm = Math.round(ps.words / ((performance.now() - t0) / 60000));
       if (wcpm > WPM_CEILING) { note.textContent = t('rd_too_soon'); note.classList.add('warn'); return; }
     }
-    LOG.push({ t: Date.now(), kind: 'practice', pid: ps.id, speed: wcpm, acc, missed, mode: silent ? 'silent' : 'oral' });
-    const cleared = wcpm >= target;
+    LOG.push({ t: Date.now(), kind: 'practice', pid: ps.id, speed: wcpm, acc, missed, mode: quiet ? 'silent' : 'oral' });
+    const goal = quiet ? L.silent : target;
+    const cleared = wcpm >= goal;
     const before = pr.best;
     pr.best = Math.max(pr.best, wcpm);
     if (cleared) P.practice = null;
     save();
     mount(res, 
       h('div', { class: 'scores' },
-        h('div', { class: 'stat big' }, h('b', null, String(wcpm)), h('span', null, t(silent ? 'rd_wpm' : 'rd_wcpm'))),
-        h('div', { class: 'stat big' }, h('b', null, String(target)), h('span', null, t('pr_target')))),
+        h('div', { class: 'stat big' }, h('b', null, String(wcpm)), h('span', null, t(quiet ? 'rd_wpm' : 'rd_wcpm'))),
+        h('div', { class: 'stat big' }, h('b', null, String(goal)), h('span', null, t('pr_target')))),
       h('p', { class: 'lead' + (cleared ? ' opened' : '') }, cleared ? t('pr_cleared') : t('pr_progress', { a: before, b: wcpm })));
     go.textContent = t('next'); go.onclick = () => nextEntry();
     autoNext(host, () => alive(my) && nextEntry(), 3000);
@@ -328,9 +332,11 @@ async function dailyReadFlow(host) {
     const finish = () => {
       if (!alive(me)) return;
       let speed, acc = null, missed = [], mode = 'silent';
+      /* the mic gave up: count it as a silent read, never as an out-loud read at 0 words and 0% */
+      if (reader && reader.peek().failed) { reader.stop(); reader = null; RUN.reader = null; }
       if (reader) {
         const pk = reader.peek();
-        if (!pk.failed && pk.reached < pk.all * 0.9) { note.textContent = t('rd_read_all'); note.classList.add('warn'); return; }
+        if (pk.reached < pk.all * 0.9) { note.textContent = t('rd_read_all'); note.classList.add('warn'); return; }
         const min = (performance.now() - t0) / 60000;
         /* checked before stopping, so the reader can keep going */
         if (pk.reached / min > WPM_CEILING) { note.textContent = t('rd_too_soon'); note.classList.add('warn'); return; }
