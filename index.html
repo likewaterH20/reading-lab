@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="google" content="notranslate">
 <title>Reading Lab</title>
+<meta name="description" content="Read, say and write American English. Twelve short sound lessons, then reading levels that open one at a time. Free.">
+<meta name="theme-color" content="#10211c">
+<meta name="apple-mobile-web-app-title" content="Reading Lab">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Reading Lab">
+<meta property="og:description" content="Read, say and write American English. Twelve short sound lessons, then reading levels that open one at a time. Free.">
+<meta property="og:url" content="https://likewaterh20.github.io/reading-lab/">
+<meta property="og:image" content="https://likewaterh20.github.io/reading-lab/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
@@ -311,6 +322,8 @@ h2.q { font: 700 clamp(21px, 5vw, 25px)/1.35 var(--read); }
   .card.two { grid-template-columns: 1fr; }
   .wrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 54px; }
   .wrow .d { display: none; }
+  /* the lesson's block list keeps its time column on a phone: hiding it pushed the text into the 48px column, one word per line */
+  .blocklist .wrow .d { display: block; }
   .pairrow { grid-template-columns: 1fr 1fr; }
   .pairrow .rs { grid-column: 1 / -1; margin-top: -6px; }
   .melrow { grid-template-columns: 1fr; gap: 4px; }

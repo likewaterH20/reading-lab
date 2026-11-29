@@ -237,6 +237,13 @@ function soundLessonScreen() {
         primary(t('so_continue'), () => { coachEl.hidden = true; EAR.stop(); playVid(); })));
     coachEl.hidden = false;
   }
+  /* the video never arrived (no connection, or YouTube is blocked on this network): say so instead of a dead picture */
+  setTimeout(() => {
+    if (SOUND !== S || S.ready) return;
+    mount(live, h('p', { class: 'note warn' }, P.lang === 'es'
+      ? 'El video no carga. Revisa tu conexión. Si sigue igual, puede que esta red bloquee YouTube.'
+      : 'The video is not loading. Check your connection. If it stays like this, this network may block YouTube.'));
+  }, 9000);
   loadYT().then(() => {
     if (!SOUND || SOUND !== S) return;
     S.yt = new YT.Player(host, {
@@ -245,6 +252,7 @@ function soundLessonScreen() {
       events: {
         onReady: () => {
           S.ready = true;
+          if (!S.cur) renderLive(null);   // clears the 'not loading' note if the player was only slow
           /* YouTube's own captions stay off; the app's cards do the teaching (his 10/30 word) */
           try { S.yt.unloadModule('captions'); S.yt.unloadModule('cc'); } catch {}
           S.yt.setPlaybackRate(P.soundsRate || 1.25);

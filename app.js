@@ -72,6 +72,7 @@ function render() {
   document.documentElement.lang = (P && P.lang) || (OB && OB.lang) || 'en';
   if (!P) return onboarding();
   if (RUN) return runScreen();
+  if (COACH() && !P.coach && P.coachAsked !== COACH()) return joinCoach();
   if (TAB === 'words') return wordsScreen();
   if (TAB === 'progress') return progressScreen();
   return todayScreen();
@@ -220,12 +221,25 @@ function onboarding() {
   }
   if (OB.step === 'place') return placement(tl);
 }
+/* sign this learner up with the coach whose link they opened */
+function enrol(name) {
+  const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(36).padStart(2, '0')).join('').slice(0, n * 2);
+  P.name = name; P.coach = COACH(); P.uid = rnd(8).toLowerCase(); P.tok = rnd(20);   // tok: this learner's private write key
+}
+/* someone who already started the app opens the coach link later: ask the name once, then share.
+   Before, the link did nothing for them and the coach never saw them. */
+function joinCoach() {
+  document.body.classList.add('running');
+  const inp = h('input', { class: 'answer', type: 'text', autocomplete: 'given-name', maxlength: 40, placeholder: t('nm_ph'), 'data-enter': '1' });
+  const goOn = () => { const v = inp.value.trim(); if (!v) return inp.focus(); enrol(v); save(); syncNow(true); render(); };
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goOn(); } });
+  screen(h('h1', null, t('nm_q')), inp, h('p', { class: 'note' }, t('nm_share')),
+    h('div', { class: 'actions' }, btn(t('skip'), () => { P.coachAsked = COACH(); save(); render(); }, 'ghost'), primary(t('next'), goOn)));
+  inp.focus();
+}
 function finishOnboarding() {
   P = { lang: OB.lang, level: OB.level, inds: OB.inds, when: OB.when, created: Date.now(), grade: OB.startGrade || 1, placed: OB.startGrade || 1, passed: {} };
-  if (COACH() && OB.name) {
-    const rnd = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => b.toString(36).padStart(2, '0')).join('').slice(0, n * 2);
-    P.name = OB.name; P.coach = COACH(); P.uid = rnd(8).toLowerCase(); P.tok = rnd(20);   // tok: this learner's private write key
-  }
+  if (COACH() && OB.name) enrol(OB.name);
   OB = null; TAB = 'today'; snapshot(); save(); render(); syncNow(true);
   /* his 10/14 word: "we have to start there". Everyone begins with lesson 1 of the Sounds of English. */
   startSoundLesson(1);
@@ -299,10 +313,12 @@ function placement(tl) {
     st.i++; onboarding();
   };
   const sentence = h('p', { class: 'sentence', translate: 'no', lang: 'en' }, item.before + ' ', h('span', { class: 'blank' }, '______'), item.after);
+  let picked = false;   // one answer per sentence: a double tap used to count twice and skip the next one
   screen(h('div', { class: 'eyebrow' }, tl('place_title') + ' · ' + (st.i + 1) + ' / ' + N),
     h('h2', null, tl('place_q')),
     sentence,
     h('div', { class: 'choices grid' }, item.opts.map(o => h('button', { class: 'choice', translate: 'no', lang: 'en', onclick: ev => {
+      if (picked) return; picked = true;
       ev.currentTarget.classList.add(o === item.word ? 'right' : 'wrong');
       setTimeout(() => next(o === item.word), 250);
     } }, h('b', null, o)))),
@@ -544,6 +560,7 @@ function endRun() {
     r.sound = { n: sw.key, p };
   }
   snapshot(); save();
+  if (!r.results.length && !r.opened) { TAB = 'today'; window.scrollTo(0, 0); return render(); }
   endScreen(r);
 }
 function runScreen() {
