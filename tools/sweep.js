@@ -70,6 +70,23 @@ window.__layout = label => { const W = innerWidth, bad = [];
       if (PRAC || document.querySelector('.stage.practice')) log.push('PRACTICE CAME BACK after home ' + tag); } catch (e) { log.push('THROW ' + tag + ' practice home: ' + e.message); }
     /* video buttons tapped before the player is ready must not throw */
     try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400; s += 2) SOUND.onTime(s); leaveSoundLesson(); n++; } catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
+    /* the warm-up: intro, the timed read, the result with a word marked, and it is not offered twice in a day */
+    try { RUN = null; LOG = LOG.filter(x => x.kind !== 'warmup'); P.warm = null;
+      if (!warmDue()) log.push('WARM-UP not due on a fresh day ' + tag);
+      TAB = 'today'; render(); if (!document.querySelector('.warmcard')) log.push('WARM-UP card missing on home ' + tag); __layout(tag + ' home with warm-up');
+      startWarm(); n++; await sleep(60); stopVoice(); __layout(tag + ' warm-up intro');
+      const want = canRead() ? 60 : 30; if (WARM.words.length !== want) log.push('WARM-UP has ' + WARM.words.length + ' words, wanted ' + want + ' ' + tag);
+      document.querySelector('main [data-primary]').click(); await sleep(80); stopVoice(); __layout(tag + ' warm-up words');
+      if (canRead()) { const real = performance.now.bind(performance); document.querySelector('main [data-primary]').click(); await sleep(30);
+        if (!/./.test(document.querySelector('.note.warn').textContent)) log.push('WARM-UP accepted an instant Done ' + tag);
+        performance.now = () => real() + 45000; document.querySelector('main [data-primary]').click(); performance.now = real; await sleep(60);
+        if (!document.querySelector('.scores')) log.push('WARM-UP no result screen ' + tag);
+        document.querySelector('.ww').click(); await sleep(30); stopVoice(); __layout(tag + ' warm-up result');
+        const e = LOG.filter(x => x.kind === 'warmup').pop(); if (!e || e.missed.length !== 1 || !(e.speed > 0)) log.push('WARM-UP log is wrong ' + tag + ' ' + JSON.stringify(e));
+        document.querySelector('main [data-primary]').click(); await sleep(40);
+        if (WARM || warmDue() || document.querySelector('.warmcard')) log.push('WARM-UP offered again after it was done ' + tag); }
+      else { leaveWarm(); if (!warmDue()) log.push('WARM-UP closed early should stay due ' + tag); skipWarm(); if (warmDue()) log.push('WARM-UP skip did not stick ' + tag); }
+    } catch (e) { log.push('THROW ' + tag + ' warm-up: ' + e.message); WARM = null; document.body.classList.remove('running'); }
     for (const tab of ['today','words','progress']) { try { TAB = tab; RUN = null; render(); n++; __layout(tag + ' tab ' + tab); } catch (e) { log.push('THROW ' + tag + ' tab ' + tab + ': ' + e.message); } }
     const bad = document.body.textContent.includes('[object') || document.body.textContent.includes('undefined');
     log.push(tag + ' screens ' + n + (bad ? ' | STRAY TEXT ([object / undefined) on page' : ''));

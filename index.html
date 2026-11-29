@@ -232,6 +232,14 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .letters span { width: 40px; height: 44px; display: grid; place-items: center; border-radius: var(--r); background: var(--panel-2); font: 700 22px/1 var(--read); color: var(--muted); transition: background .15s, color .15s; }
 .letters span.lit { background: var(--accent); color: var(--accent-ink); }
 .letters span.past { color: var(--text); }
+/* the warm-up: common words as big tappable words, a calm grid that wraps */
+.warm { display: flex; flex-wrap: wrap; gap: 6px 4px; }
+.ww { min-height: 44px; padding: 4px 11px; border: 0; border-radius: var(--r); background: none; font: 400 clamp(21px, 5.6vw, 26px)/1.2 var(--read); color: var(--reading); }
+.ww.lit { background: var(--accent); color: var(--accent-ink); }
+.ww.past { color: var(--muted); }
+.ww.on { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.warmcard b { font: 700 19px/1.2 var(--read); }
+.warmcard .note { margin: 2px 0 0; }
 /* where you need help: one block per area, with its number and a button */
 .card.help .need { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
 .card.help .need + .need { border-top: 1px solid var(--line); padding-top: 14px; }

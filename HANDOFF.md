@@ -8,6 +8,19 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-29 night: the warm-up (his idea: "everytime your in the app your have to read 50 to 100 common words")
+
+- `coach.js` bottom: `startWarm()`, `warmWords()`, `warmCard()`, `warmDue()`. **Once a day**, opens by
+  itself on the first visit (boot, only when the learner has a LOG), a card on home until done or skipped
+  (`P.warm.skip`). `?nowarm=1` keeps tests on home.
+- Readers: 60 of the top 100 words on one screen, read out loud on the clock, words a minute, "your
+  fastest", a line against earlier days; then tap any unsure word (hear it, it comes back tomorrow and
+  counts as a stumble for the coach). LOG kind `warmup` {mode, n, secs, speed, missed, step}.
+- Steps up when fast and sure (80 a minute, at most 2 marks): top 200 at 80 words, top 300 at 100.
+- Not reading yet: 30 words, the voice says each one while it lights up.
+- **No microphone on purpose** (recognisers drop "the", "of" from a list). Revisit once a real tester
+  confirms the mic. Over 300 words a minute is refused as too fast.
+
 ## 2026-11-29 later: own profile + "where you need help" (his words: "someone with the link can make their own profile and track their own work and the app is smart enough to know where the learner needs more help in and what areas")
 
 - **Everyone gives a first name** in onboarding (language, name, can you read, placement). Saved on the

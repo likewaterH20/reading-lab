@@ -96,6 +96,7 @@ function goHome() {
   if (typeof SOUND !== 'undefined' && SOUND) leaveSoundLesson();
   /* a practice challenge left running came back over the home screen a few seconds later and logged a miss */
   if (typeof PRAC !== 'undefined' && PRAC) { PRAC.over = true; PRAC = null; }
+  if (typeof WARM !== 'undefined' && WARM) { WARM.over = true; WARM = null; }
   if (RUN) { if (RUN.reader) try { RUN.reader.stop(); } catch {} RUN = null; releaseMic(); }
   if (typeof EAR !== 'undefined') EAR.stop();
   document.body.classList.remove('running');
@@ -476,6 +477,8 @@ function todayScreen() {
     : [t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
   screen(
     weekCard,
+    /* the day's warm-up, until it is done or skipped (11/29) */
+    warmCard(),
     /* the Sounds of English video course comes first; the arcade was removed at his word (10/15) */
     soundsCard(),
     /* while the sounds course runs, it is the main event; the level session is the quieter second card */
@@ -1616,4 +1619,5 @@ if (P) {
   P.inds = (P.inds || []).filter(id => CONTENT.industries.some(x => x.id === id));
   setTimeout(() => syncNow(false), 2000);
 }
-voiceReady.then(render);
+/* the first visit of the day opens on the warm-up (his 11/29 word); it can be skipped, and ?nowarm=1 keeps tests on home */
+voiceReady.then(() => { render(); if (P && !RUN && !Q.has('nowarm') && !(COACH() && !P.coach && P.coachAsked !== COACH()) && warmDue() && LOG.length) startWarm(); });

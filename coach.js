@@ -57,6 +57,8 @@ function skills(from = Date.now() - 14 * DAY, to = Date.now()) {
   const stumbles = {};
   for (const x of aloud) for (const w of (x.missed || [])) stumbles[w] = (stumbles[w] || 0) + 1;
   for (const x of says) for (const w of (x.missed || [])) stumbles[w] = (stumbles[w] || 0) + 1;
+  /* a common word marked "not sure" in the warm-up is a stumble too */
+  for (const x of L) if (x.kind === 'warmup') for (const w of (x.missed || [])) stumbles[w] = (stumbles[w] || 0) + 1;
   const s = {
     spelling: { v: writes.length >= 5 ? avg(writes.map(x => x.g >= 3 ? 1 : 0)) : null, n: writes.length },
     meaning: { v: meaning.length >= 4 ? avg(meaning.map(x => x.g >= 3 ? 1 : 0)) : null, n: meaning.length },
@@ -370,4 +372,133 @@ async function dailyReadFlow(host) {
   };
   const leave = () => { stopVoice(); if (RUN && RUN.reader) RUN.reader.stop(); RUN = null; releaseMic(); render(); };
   round();
+}
+
+/* ============================ THE WARM-UP ============================
+   His 11/29 idea: "what if we added this warm up everytime your in the app your have to read 50 to 100
+   common words". The 100 most common words are close to half of all English text, so reading them fast
+   and without thinking is the cheapest speed there is. Once a day (not every visit: a gate on every open
+   makes people stop opening), it opens by itself on the first visit and can be skipped.
+     Readers: the words on one screen, read out loud against the clock. Words a minute, your fastest yet.
+              Afterwards, tap any word you were not sure of: you hear it, and it comes back tomorrow
+              (and reaches the coach as a stumble, so the daily practice picks it up).
+     Not reading yet: the voice says each word while it lights up; you follow and say it after.
+   It adapts: 60 of the top 100 words; fast and sure on those (80 a minute, two marks at most) brings in
+   the top 200 at 80 words, then the top 300 at 100. No microphone on purpose: speech recognition drops
+   small words like "the" and "of" from a list, and a warm-up must never get stuck. */
+const WARM_STEPS = [[100, 60], [200, 80], [300, 100]];   // [how deep into the common words, how many per warm-up]
+const WARM_FAST = 80, WARM_CEILING = 300;
+let WARM = null;
+function warmState() { P.warm = P.warm || { step: 0, best: 0 }; return P.warm; }
+const warmLogs = () => LOG.filter(x => x.kind === 'warmup');
+const warmDoneToday = () => warmLogs().some(x => today(new Date(x.t)) === today());
+const warmDue = () => !!P && !warmDoneToday() && warmState().skip !== today();
+function warmWords() {
+  const st = warmState(), reads = canRead();
+  const last = warmLogs().filter(x => x.mode === 'read').pop();
+  /* yesterday went fast and sure: tomorrow reaches deeper into the list */
+  if (last && !last.judged) { last.judged = true; if (last.speed >= WARM_FAST && (last.missed || []).length <= 2 && st.step < WARM_STEPS.length - 1) st.step++; }
+  const [deep, many] = WARM_STEPS[st.step];
+  const pool = CONTENT.core.map(id => ITEMS[id]).filter(it => it && it.rank && it.rank <= deep && clipUrl('en', it.en, false));
+  /* the same list all day, a new order every day */
+  let seed = Math.floor(new Date().setHours(0, 0, 0, 0) / 864e5) * 9301 + 49297;
+  const rnd = () => { seed = (seed * 233280 + 12345) % 2147483647; return seed / 2147483647; };
+  const mix = a => a.map(x => [rnd(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+  const back = ((last && last.missed) || []).map(w => pool.find(it => it.en.toLowerCase() === w) || ITEMS['w:' + w]).filter(Boolean);
+  /* the newest reach of the list first, so a step up actually shows new words */
+  const fresh = mix(pool.filter(it => it.rank > (st.step ? WARM_STEPS[st.step - 1][0] : 0))), old = mix(pool.filter(it => !fresh.includes(it)));
+  const n = reads ? many : 30;
+  return mix([...new Set([...back, ...fresh.slice(0, Math.ceil(n / 2)), ...old, ...fresh])].slice(0, n));
+}
+function warmCard() {
+  if (!warmDue()) return null;
+  const n = canRead() ? WARM_STEPS[warmState().step][1] : 30;
+  return h('div', { class: 'card warmcard' },
+    h('div', { class: 'row between' },
+      h('div', null, h('b', null, t('wu_title')), h('p', { class: 'note' }, t('wu_card', { n }))),
+      h('span', { class: 'row' }, btn(t('wu_skip'), () => skipWarm(), 'ghost small'), primary(t('start'), () => startWarm()))));
+}
+function skipWarm() { warmState().skip = today(); save(); leaveWarm(); }
+function leaveWarm() { if (WARM) { WARM.over = true; WARM = null; } stopVoice(); document.body.classList.remove('running'); TAB = 'today'; window.scrollTo(0, 0); render(); }
+function startWarm() {
+  stopVoice();
+  const reads = canRead();
+  const W = WARM = { words: warmWords(), reads, t0: 0, over: false, marked: new Set(), entry: null };
+  document.body.classList.add('running');
+  const host = h('div', { class: 'stage' });
+  mount(APP(), h('section', { class: 'screen run' },
+    h('div', { class: 'runbar' }, h('span', { class: 'eyebrow' }, t('wu_title')), h('span', { style: 'flex:1' }),
+      h('button', { class: 'ghost small', onclick: () => leaveWarm() }, t('close_x'))),
+    host));
+  window.scrollTo(0, 0);
+  const alive = () => WARM === W && !W.over;
+  const grid = (onTap) => h('div', { class: 'warm', translate: 'no', lang: 'en' }, W.words.map(it => {
+    const b = h('button', { class: 'ww' }, it.en); b._it = it; if (onTap) b.onclick = () => onTap(it, b); return b; }));
+
+  /* ---- step 1: what this is, and Start (the clock only runs once the words are on screen) ---- */
+  mount(host, h('h2', null, t('wu_n', { n: W.words.length })),
+    h('p', { class: 'lead' }, t(reads ? 'wu_how' : 'wu_how_listen')),
+    W.reads && warmState().best ? h('p', { class: 'note' }, t('wu_best', { w: warmState().best })) : null,
+    h('div', { class: 'actions' }, btn(t('wu_skip'), () => skipWarm(), 'ghost'), primary(t('start'), () => reads ? read() : listen())));
+  if (!reads) say(P.lang, t('wu_how_listen'));
+
+  /* ---- readers: the timed read ---- */
+  function read() {
+    if (!alive()) return;
+    stopVoice();
+    const note = h('p', { class: 'note warn' });
+    mount(host, grid(null), note, h('div', { class: 'actions' }, primary(t('rd_done'), () => {
+      if (!alive()) return;
+      const secs = (performance.now() - W.t0) / 1000, speed = Math.round(W.words.length / (secs / 60));
+      if (speed > WARM_CEILING) { note.textContent = t('rd_too_soon'); return; }
+      result(secs, speed);
+    })));
+    window.scrollTo(0, 0);
+    W.t0 = performance.now();
+  }
+  function result(secs, speed) {
+    const st = warmState(), before = st.best || 0, fastest = speed > before;
+    if (fastest) st.best = speed;
+    W.entry = { t: Date.now(), kind: 'warmup', mode: 'read', n: W.words.length, secs: Math.round(secs), speed, missed: [], step: st.step };
+    LOG.push(W.entry); snapshot(); save();
+    const past = warmLogs().filter(x => x.mode === 'read').map(x => x.speed);
+    const count = h('p', { class: 'note' });
+    const tap = (it, b) => {
+      if (!alive()) return;
+      const w = it.en.toLowerCase(), on = !W.marked.has(w);
+      if (on) { W.marked.add(w); say('en', it.en); } else W.marked.delete(w);
+      b.classList.toggle('on', on);
+      W.entry.missed = [...W.marked]; save();
+      count.textContent = W.marked.size ? t('wu_marked', { n: W.marked.size }) : '';
+    };
+    mount(host,
+      h('div', { class: 'scores' },
+        h('div', { class: 'stat big' }, h('b', null, String(speed)), h('span', null, t('rd_wpm'))),
+        h('div', { class: 'stat big' }, h('b', null, Math.floor(secs / 60) + ':' + String(Math.round(secs % 60)).padStart(2, '0')), h('span', null, t('wu_time')))),
+      h('p', { class: 'lead' + (fastest && before ? ' opened' : '') }, fastest && before ? t('wu_fastest', { a: before, b: speed }) : before ? t('wu_best', { w: st.best }) : t('wu_first')),
+      past.length > 1 ? lineChart(past.slice(-14), v => String(Math.round(v))) : null,
+      h('p', { class: 'note focus' }, t('wu_mark')),
+      grid(tap), count,
+      h('div', { class: 'actions' }, primary(t('next'), () => leaveWarm())));
+    window.scrollTo(0, 0);
+  }
+
+  /* ---- not reading yet: listen and follow ---- */
+  async function listen() {
+    if (!alive()) return;
+    const g = grid((it) => { if (alive()) say('en', it.en); });
+    const nextBtn = primary(t('next'), () => finish());
+    let finished = false;
+    const finish = () => { if (finished || !alive()) return; finished = true; LOG.push({ t: Date.now(), kind: 'warmup', mode: 'listen', n: W.words.length }); snapshot(); save(); leaveWarm(); };
+    mount(host, h('p', { class: 'note' }, t('wu_how_listen')), g, h('div', { class: 'actions' }, nextBtn));
+    window.scrollTo(0, 0);
+    for (const b of g.children) {
+      if (!alive() || finished) return;
+      b.classList.add('lit'); b.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      await say('en', b._it.en); if (!alive() || finished) return;
+      await wait(650); if (!alive() || finished) return;      // the gap to say it after the voice
+      b.classList.remove('lit'); b.classList.add('past');
+    }
+    if (alive() && !finished) finish();
+  }
 }

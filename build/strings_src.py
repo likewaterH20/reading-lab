@@ -368,6 +368,18 @@ UI = {
  "pf_ind":      {"en": "Industry", "es": "Industria"},
  "pf_sound":    {"en": "Sound", "es": "Sonido"},
  "nm_q":        {"en": "What is your name?", "es": "¿Cómo te llamas?"},
+ "wu_title":    {"en": "Warm-up", "es": "Calentamiento"},
+ "wu_card":     {"en": "{n} common words · about a minute", "es": "{n} palabras comunes · como un minuto"},
+ "wu_n":        {"en": "{n} common words", "es": "{n} palabras comunes"},
+ "wu_how":      {"en": "Read every word out loud, left to right, as fast as you can read it right. Then tap Done.", "es": "Lee cada palabra en voz alta, de izquierda a derecha, tan rápido como puedas leerla bien. Luego toca Terminé."},
+ "wu_how_listen": {"en": "Listen. Follow each word with your eyes and say it after the voice.", "es": "Escucha. Sigue cada palabra con los ojos y dila después de la voz."},
+ "wu_skip":     {"en": "Skip today", "es": "Saltar hoy"},
+ "wu_time":     {"en": "time", "es": "tiempo"},
+ "wu_first":    {"en": "That is your first time. Tomorrow you race it.", "es": "Ese es tu primer tiempo. Mañana lo superas."},
+ "wu_best":     {"en": "Your fastest: {w} words a minute.", "es": "Tu más rápido: {w} palabras por minuto."},
+ "wu_fastest":  {"en": "Your fastest yet: {a} to {b} words a minute.", "es": "Tu más rápido hasta ahora: de {a} a {b} palabras por minuto."},
+ "wu_mark":     {"en": "Tap any word you were not sure of. You hear it, and it comes back tomorrow.", "es": "Toca cualquier palabra en la que dudaste. La oyes y vuelve mañana."},
+ "wu_marked":   {"en": "{n} coming back tomorrow.", "es": "{n} vuelven mañana."},
  "nm_own":      {"en": "Your progress is saved on this device under your name. No account, no password.", "es": "Tu progreso se guarda en este dispositivo con tu nombre. Sin cuenta, sin contraseña."},
  "pf_name":     {"en": "Name", "es": "Nombre"},
  "pf_people":   {"en": "Who is learning here", "es": "Quién aprende aquí"},
@@ -405,6 +417,6 @@ UI = {
  "close_x":     {"en": "Close", "es": "Cerrar"},
 }
 
-SPOKEN = {"read_q", "primer1", "primer2", "primer3", "ph_pre", "ph_learn", "ph_say", "ph_write",
+SPOKEN = {"wu_how_listen", "read_q", "primer1", "primer2", "primer3", "ph_pre", "ph_learn", "ph_say", "ph_write",
           "ph_build", "ph_shadow", "right", "close", "copy", "your_turn", "no_mic", "end_title",
           "ind_q", "when_q", "mel_fall", "mel_rise", "rd_listen", "rd_solo"}
