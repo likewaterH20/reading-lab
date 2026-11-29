@@ -18,8 +18,11 @@ function save() {
 
 /* ============================ MEASURES ============================ */
 const OWNED_S = 7; // a word is owned when you would still recall it after a week
+/* owned for THIS learner: the scheduler's estimate, scaled by how this person's memory really behaves
+   (the simulation showed a slower learner credited with 144 owned words when 42% were) */
+const owns = id => !!CARDS[id] && CARDS[id].s * (CARDS[id].seeded ? 1 : learnerPace()) >= OWNED_S;
 function ownedIds() {
-  return Object.keys(CARDS).filter(id => ITEMS[id] && ITEMS[id].kind !== 'sent' && CARDS[id].s >= OWNED_S);
+  return Object.keys(CARDS).filter(id => ITEMS[id] && ITEMS[id].kind !== 'sent' && owns(id));
 }
 function coverage(ids = ownedIds()) {
   const seen = new Set(); let sum = 0;
@@ -376,9 +379,20 @@ const readToday = () => LOG.some(x => x.kind === 'read' && today(new Date(x.t)) 
 const started = id => !!CARDS[id];
 function buildSession() {
   const now = Date.now();
-  const due = Object.keys(CARDS).filter(id => ITEMS[id] && CARDS[id].due <= now)
-    .filter(id => P.level === 'reader' || ['word', 'fact'].includes(ITEMS[id].kind))
-    .sort((a, b) => FSRS.retrievability(CARDS[a], now) - FSRS.retrievability(CARDS[b], now)).slice(0, 15);
+  /* THE REVIEW QUEUE (rebuilt 11/29 after a 30-day simulation). Words the app taught come first, the most
+     forgotten first. Placement "spot checks" (words the learner proved they knew) only fill what is left,
+     three a day at most: before, they took more than half of all review time on words already known,
+     while about 200 taught words sat overdue behind a 15-a-day limit. */
+  const byWeak = (a, b) => FSRS.retrievability(CARDS[a], now) - FSRS.retrievability(CARDS[b], now);
+  const dueAll = Object.keys(CARDS).filter(id => ITEMS[id] && CARDS[id].due <= now)
+    .filter(id => P.level === 'reader' || ['word', 'fact'].includes(ITEMS[id].kind));
+  const dueMine = dueAll.filter(id => !CARDS[id].seeded).sort(byWeak);
+  const dueSeed = dueAll.filter(id => CARDS[id].seeded).sort(byWeak);
+  /* a normal day is up to 15 reviews; a day with a pile takes up to 25, so the pile shrinks instead of
+     the session just getting shorter while words wait */
+  const cap = dueMine.length > 15 ? 25 : 15;
+  const due = [...dueMine.slice(0, cap), ...dueSeed.slice(0, Math.min(3, Math.max(0, 15 - dueMine.length)))];
+  const waiting = Math.max(0, dueMine.length - cap);   // taught words still due after today's session
 
   /* new words come only from levels you have unlocked: half from your current
      level (so owning it, and opening the next, is reachable), half from the
@@ -387,8 +401,10 @@ function buildSession() {
   const unstarted = learnOrder().filter(id => !started(id) && levelOf(id) <= P.grade);
   const mine = unstarted.filter(id => levelOf(id) === P.grade).slice(0, Math.ceil(nWant / 2));
   const fresh = [...mine, ...unstarted.filter(id => !mine.includes(id))].slice(0, nWant);
-  /* reviews come first in priority: a heavy review day halves the new words */
-  const nNew = due.length > 12 ? Math.ceil(fresh.length / 2) : fresh.length;
+  /* reviews come first: nothing new while the pile of taught words is deeper than two days of reviews,
+     half as many new words while it is deeper than one. Teaching more than someone can keep is the
+     slowest way to learn. */
+  const nNew = waiting > 15 ? 0 : (waiting > 0 || dueMine.length > 12) ? Math.ceil(fresh.length / 2) : fresh.length;
   /* mix the kinds (interleaved practice): job word, shortcut, job word, false friend... */
   const buckets = [];
   for (const id of fresh.slice(0, nNew)) {
@@ -488,7 +504,7 @@ function levelTile(L) {
   const g = L.grade, open = g <= P.grade;
   const passed = L.passages.some(p => P.passed[p.id]);
   const ids = open ? levelItems(g) : [];
-  const own = ids.filter(id => CARDS[id] && CARDS[id].s >= OWNED_S).length;
+  const own = ids.filter(owns).length;
   const state = !open ? 'locked' : g === P.grade ? 'current' : 'done';
   return h('button', { class: 'level ' + state, disabled: !open, onclick: () => startLevel(g), 'aria-label': gradeName(g) },
     h('b', null, String(g)),
@@ -505,7 +521,7 @@ function levelCard(today) {
   if (LVIEW == null || LVIEW > P.grade || LVIEW < 1) LVIEW = P.grade;
   const g = LVIEW, L = CONTENT.levels[g - 1];
   const ids = levelItems(g);
-  const own = ids.filter(id => CARDS[id] && CARDS[id].s >= OWNED_S).length;
+  const own = ids.filter(owns).length;
   const passed = L.passages.some(p => P.passed[p.id]);
   const nav = (d) => { LVIEW = g + d; render(); };
   const current = g === P.grade && today;
@@ -556,6 +572,7 @@ function endRun() {
   releaseMic();
   /* owning three quarters of your level's words opens the next one, test or no test */
   const op = openByPractice(); if (op && !r.opened) r.opened = op.g;
+  calibratePace();
   setTimeout(() => syncNow(true), 0);
   /* a Sounds of English lesson is mastered when its words come out right: the gate to the next video */
   const sw = r.q.find(e => e.intro === 'soundwords');
@@ -629,15 +646,47 @@ function itemFlow(host, e) {
 }
 function gradeItem(ctx, g, extra) {
   const { it, e } = ctx, now = Date.now();
-  CARDS[it.id] = FSRS.rate(CARDS[it.id], g, now);
+  const before = CARDS[it.id];
+  /* how long since this word was last looked at: a real review is a day or more */
+  const gap = before && before.last ? Math.round((now - before.last) / FSRS.DAY * 10) / 10 : null;
+  CARDS[it.id] = FSRS.rate(before, g, now);
+  /* THIS LEARNER'S PACE (11/29, found by simulation): the scheduler's spacing is built for an average
+     memory. Someone who forgets faster was being asked too late and kept about two thirds of what was
+     taught. The app now measures real recall on real reviews and stretches or shrinks the wait. */
+  const pace = learnerPace();
+  if (g > 1 && pace !== 1) CARDS[it.id].due = now + Math.max(FSRS.DAY, (CARDS[it.id].due - now) * pace);
   const firstTry = g >= 3;
-  LOG.push({ t: now, id: it.id, g, ph: ctx.phases[ctx.pi], mode: e.mode, ...extra });
+  LOG.push({ t: now, id: it.id, g, ph: ctx.phases[ctx.pi], mode: e.mode, ...(gap != null ? { gap } : {}), ...(before && before.seeded ? { seed: 1 } : {}), ...extra });
   RUN.results.push({ id: it.id, g, mode: e.mode, ...extra });
   RUN.streak = firstTry ? RUN.streak + 1 : 0;
   RUN.bestStreak = Math.max(RUN.bestStreak, RUN.streak);
   if (g === 1 && !RUN.retried.has(it.id)) { RUN.retried.add(it.id); RUN.q.push({ id: it.id, mode: 'review' }); }
   snapshot({ n: 1, first: firstTry ? 1 : 0, graded: 1, mel: extra.mel });
   save();
+}
+/* 1 = the scheduler as designed. Below 1 = shorter waits for someone who forgets faster; above 1 = longer
+   waits for someone who was being asked too soon. Re-measured once enough new reviews are in. */
+const PACE_MIN = 0.35, PACE_MAX = 1.6, PACE_N = 15;
+function learnerPace() { return (typeof window !== 'undefined' && window.NOPACE) ? 1 : (P && P.pace) || 1; }
+function calibratePace() {
+  if (typeof window !== 'undefined' && window.NOPACE) return;
+  const since = P.paceT || 0;
+  /* real reviews only: a word the app taught (not a placement seed), asked a day or more after the last look */
+  const rv = LOG.filter(x => x.t > since && x.g != null && x.gap >= 1 && !x.seed && !x.kind);
+  if (rv.length < PACE_N) return;
+  const recalled = rv.filter(x => x.g > 1).length / rv.length, was = P.pace || 1;
+  /* the scheduler aims at nine in ten; under eight in ten the waits are too long, above 95 in 100 too short */
+  /* a typing slip on a word you do remember also counts as a miss here, so the bar for "too long" sits
+     at three in four, below the scheduler's nine in ten (the simulation over-corrected at four in five) */
+  const next = recalled < 0.75 ? was * (recalled < 0.6 ? 0.75 : 0.88) : recalled > 0.93 ? was * 1.1 : was;
+  P.pace = Math.max(PACE_MIN, Math.min(PACE_MAX, Math.round(next * 100) / 100));
+  P.paceT = Date.now();
+  if (P.pace !== was) {
+    LOG.push({ t: Date.now(), kind: 'pace', from: was, to: P.pace, recalled: Math.round(recalled * 100), n: rv.length });
+    /* words already waiting move with the new pace, so a slower pace takes effect today, not in a month */
+    const k = P.pace / was, now = Date.now();
+    for (const id of Object.keys(CARDS)) { const c = CARDS[id]; if (!c.seeded && c.due > now && c.last) c.due = Math.max(now, c.last + (c.due - c.last) * k); }
+  }
 }
 function finishItem(host, my, ms = 1100) {
   autoNext(host, () => { if (alive(my)) nextEntry(); }, ms);
@@ -844,7 +893,9 @@ const PHASES = {
     const check = () => {
       const v = area.value.trim(); if (!v) return;
       const words = v.split(/\s+/).filter(Boolean);
-      const has = new RegExp('(^|[^a-z])' + w.replace(/[^a-z ]/g, '') + '[a-z]*([^a-z]|$)').test(v.toLowerCase());
+      /* punctuation inside the word must not block it: "walk-around", "trade-in", "don't" (the simulator's learner got stuck here for good) */
+      const flat = x => ' ' + x.toLowerCase().replace(/[^a-z]+/g, ' ').trim() + ' ';
+      const has = new RegExp(' ' + flat(w).trim().replace(/ /g, ' ?') + '[a-z]* ').test(flat(v)) || (flat(w).trim().includes(' ') && flat(v).includes(' ' + flat(w).replace(/ /g, '')));
       if (!has) { fb.textContent = t('use_missing', { w: it.en }); tries++; return; }
       if (words.length < 5) { fb.textContent = t('use_short'); tries++; return; }
       /* real feedback on the sentence itself (11/29): it must be yours, and it is written like a sentence */
@@ -1115,7 +1166,11 @@ async function readFlow(host, g) {
     const speed = oral ? oral.wcpm : wpm;
     const tgt = oral ? L.oral : target;
     const tooFast = speed > WPM_CEILING;
-    const pass = !tooFast && speed >= tgt && c >= 2;
+    /* no passing by luck: after a try at this level that missed the questions, the next pass needs all
+       three right (a pure guesser passed about one test in five, and a simulated learner climbed levels that way) */
+    const lastHere = LOG.filter(x => x.kind === 'read' && x.grade === g).pop();
+    const needC = lastHere && !lastHere.pass && lastHere.c < 2 ? 3 : 2;
+    const pass = !tooFast && speed >= tgt && c >= needC;
     let msg, opened = null;
     if (tooFast) msg = t('rd_too_fast', { w: speed });
     else if (pass && g === P.grade) {
@@ -1123,7 +1178,7 @@ async function readFlow(host, g) {
       if (P.grade >= NLEV) msg = t('rd_top');
       else { P.grade = Math.min(NLEV, P.grade + jump); opened = P.grade; msg = t(jump === 2 ? 'rd_jump' : 'rd_pass', { g: gradeName(P.grade) }); }
     } else if (pass) msg = t('right');
-    else if (speed < tgt && c >= 2) msg = t('rd_slow', { w: speed, t: tgt });
+    else if (speed < tgt && c >= needC) msg = t('rd_slow', { w: speed, t: tgt });
     else if (speed < tgt) msg = t('rd_both', { w: speed, t: tgt, c });
     else msg = t('rd_missed', { c });
     /* the line going up: your last try on this same passage, same way of reading */
@@ -1366,7 +1421,7 @@ function wordsScreen() {
       return h('button', { class: 'wrow', onclick: () => say('en', it.en) },
         h('span', { class: 'w', translate: 'no' }, it.en),
         h('span', { class: 'g' }, it.kind === 'trap' ? '≠ ' + it.es : P.lang === 'es' ? (it.es || '') : (it.say || '')),
-        h('span', { class: 'sbar', title: t('w_strength') }, h('i', { style: `width:${Math.round(r * 100)}%` + (c.s >= OWNED_S ? '' : ';opacity:.55') })),
+        h('span', { class: 'sbar', title: t('w_strength') }, h('i', { style: `width:${Math.round(r * 100)}%` + (owns(it.id) ? '' : ';opacity:.55') })),
         h('span', { class: 'd' }, days === 0 ? '·' : days + 'd'));
     })));
 }

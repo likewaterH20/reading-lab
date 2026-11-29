@@ -349,7 +349,10 @@ function practiceGrade(it, ok, kind, typed) {
   const e = { t: Date.now(), id: it.id, g: ok ? 3 : 1, ph: 'practice:' + kind };
   if (kind === 'type') { e.w = 1; if (!ok && typed != null) e.pat = spellPatterns(it.en, typed); }
   LOG.push(e);
-  if (!c) CARDS[it.id] = FSRS.rate(null, e.g); else if (today(new Date(c.last)) !== today()) CARDS[it.id] = FSRS.rate(c, e.g);
+  /* a practice answer strengthens a word the learner is already studying. It no longer ADDS the word to the
+     review pile: five challenges a lesson put about 25 new words a day there, words that were only picked
+     from look-alikes, never taught, and a simulated beginner drowned in reviews she could not keep. */
+  if (c && today(new Date(c.last)) !== today()) CARDS[it.id] = FSRS.rate(c, e.g);
 }
 function startPractice(n, k) {
   stopVoice();

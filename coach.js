@@ -182,7 +182,7 @@ async function practiceFlow(host, e) {
 function openByPractice() {
   if (P.grade >= NLEV) return null;
   const ids = levelItems(P.grade); if (ids.length < 5) return null;
-  const own = ids.filter(id => CARDS[id] && CARDS[id].s >= OWNED_S).length;
+  const own = ids.filter(owns).length;
   if (own < Math.ceil(ids.length * 0.75)) return null;
   const g = P.grade + 1;
   P.grade = g;

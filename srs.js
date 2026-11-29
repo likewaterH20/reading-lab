@@ -52,7 +52,9 @@ const FSRS = (() => {
     return c;
   }
   /* a word someone proved in the placement check: strong, spot-checked later */
-  function seed(now = Date.now(), spreadDays = 30) {
+  /* the first spot check lands somewhere in the next four months, not the next one: a word the learner
+     proved they know does not need to be asked again this month */
+  function seed(now = Date.now(), spreadDays = 120) {
     const c = rate(null, 4, now);
     c.due = now + (3 + Math.random() * (spreadDays - 3)) * DAY;
     return c;

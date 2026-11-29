@@ -8,6 +8,42 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-30: the learning simulation (his ask: "run a simulation to make sure its efficient and you can learn from it")
+
+`tools/sim.js` now simulates a learner who FORGETS. Each word has a hidden stability s (days); recall after
+t days is 0.9^(t/s); a recall that works grows s (more when nearly forgotten), a miss cuts it to a third;
+`rate` = how fast the person learns. A clock adds the seconds a person would spend (`budget` = minutes a
+day). At the end `R.study` asks the hidden memory what was really kept and compares it with the app.
+Knobs: `window.SIM = { days, ability, wpm, seed, budget, rate, weak, vocab, reads: false (cannot read yet) }`.
+Timers run through a MessageChannel, so a hidden pane no longer slows a run (30 days = about 3 minutes;
+four learners can run in four tabs, each under its own person `rl.who`).
+
+Four learners, 30 days, 12-minute budget. BEFORE = build bd9a1bc+warm-up, AFTER = this commit:
+- Mateo (reads, average memory, weak on double letters): kept 63% -> 93% of what was taught; reviews
+  that came too late 49% -> 7%; overdue pile 156 average (220 peak) -> 11 average; 11 minutes a day.
+- Rosa (cannot read yet, slow memory): kept 40% -> 95%; "owned" words that were truly owned 42% -> 64%.
+- Dana (strong reader, fast memory): 93% both; the app now stretches her waits (pace 1.6), 8.5 min a day.
+- Slow reader (rate 0.6): kept 86%, pace settles near 0.5.
+
+What the simulation found, and the fix in the app:
+1. Practice challenges added every word they touched to the review pile (about 25 a day). Now a practice
+   answer only strengthens a word already being studied (`practiceGrade`).
+2. Placement spot checks took more than half of review time on words already known. Now taught words come
+   first, at most 3 spot checks a day, first check spread over 120 days (`buildSession`, `FSRS.seed`).
+3. The 15-a-day limit hid the pile. Now up to 25 on a day with a pile, and no new words while more than
+   15 taught words would still be waiting after today.
+4. Fixed spacing fits an average memory. `learnerPace()` / `calibratePace()`: every 15 real reviews (a day
+   or more old, taught words) the app measures recall and shortens or lengthens every wait (0.35 to 1.6).
+   `owns(id)` scales "owned" by the same pace. LOG kind `pace`; graded entries carry `gap` and `seed`.
+5. A reading test could be passed by guessing after enough tries. After a try that missed the questions,
+   the next pass at that level needs 3 of 3.
+6. Bug: "use it" could never accept a hyphenated word (walk-around, trade-in).
+
+Limits, said plainly: the memory model is mine, not measured on people. The numbers show the app's logic
+is efficient against a forgetting learner; they do not prove a person learns. Level climbing in the sim
+rests on my assumption that reading speed grows 2 to 4 words a minute per day. Still weak after the
+fixes: a slow beginner's reviews come late about half the time while the pace is still settling.
+
 ## 2026-11-29 night: the warm-up (his idea: "everytime your in the app your have to read 50 to 100 common words")
 
 - `coach.js` bottom: `startWarm()`, `warmWords()`, `warmCard()`, `warmDue()`. **Once a day**, opens by

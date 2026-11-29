@@ -13,7 +13,7 @@
    Knobs: window.SIM = { days, fast, ability, wpm, seed } before loading. */
 window.__simDone = false; window.__simReport = null;
 (async () => {
-  const S = Object.assign({ days: 14, fast: true, ability: 4, wpm: 110, seed: 7, lang: 'es', inds: ['carsales', 'music'] }, window.SIM || {});
+  const S = Object.assign({ days: 14, fast: true, ability: 4, wpm: 110, seed: 7, lang: 'es', inds: ['carsales', 'music'], weak: true, rate: 1 }, window.SIM || {});
   /* deterministic randomness */
   let rs = S.seed; const rnd = () => { rs = (rs * 1103515245 + 12345) & 0x7fffffff; return rs / 0x7fffffff; };
   const chance = p => rnd() < p;
@@ -40,8 +40,43 @@ window.__simDone = false; window.__simReport = null;
   /* the pane has no microphone: Mateo takes the no-mic path everywhere (mock-sr would otherwise open the out-loud read) */
   MIC.srOff = true;
   /* the practice challenges pace themselves with real timers (0.7 s after a right answer, 5 s quick ear): run them ten times faster */
-  const realST = window.setTimeout;
-  if (S.fast) window.setTimeout = (fn, ms, ...a) => realST(fn, ms >= 400 ? ms / 10 : ms, ...a);
+  /* ...and on a clock the browser does not slow down: a hidden tab only wakes its timers about once a
+     second, which turned a 3-minute run into half an hour. Timers are queued here and pumped through a
+     MessageChannel, which is not throttled. */
+  const realST = window.setTimeout, realCT = window.clearTimeout;
+  if (S.fast) {
+    const tq = [], ch = new MessageChannel(); let tid = 1e9, pumping = false;
+    ch.port1.onmessage = () => {
+      const now = realPerf(); tq.sort((x, y) => x.at - y.at);
+      while (tq.length && tq[0].at <= now) { const tk = tq.shift(); try { tk.fn(...tk.a); } catch (e) { (window.__errs = window.__errs || []).push('timer: ' + e.message); } }
+      if (tq.length) ch.port2.postMessage(0); else pumping = false;
+    };
+    window.setTimeout = (fn, ms = 0, ...a) => { if (typeof fn !== 'function') return realST(fn, ms, ...a); const id = ++tid; tq.push({ id, at: realPerf() + (ms >= 400 ? ms / 10 : ms), fn, a }); if (!pumping) { pumping = true; ch.port2.postMessage(0); } return id; };
+    window.clearTimeout = id => { const i = tq.findIndex(x => x.id === id); if (i >= 0) tq.splice(i, 1); else realCT(id); };
+  }
+
+  /* ---- A LEARNER WHO FORGETS (11/29, his ask: "run a simulation to make sure its efficient and you can learn
+     from it"). The app cannot see this memory; it only sees answers. Each word has a stability s in days:
+     the chance of recalling it t days after the last look is 0.9^(t/s), the same meaning the app's scheduler
+     gives the word. A recall that works makes s grow, and grows it more when the word was nearly forgotten
+     (the spacing effect); a miss cuts it to a third. `rate` is how fast this person learns. At the end the
+     simulator asks the hidden memory what was really kept, and compares it with what the app believes. ---- */
+  const MEM = {}, RATE = S.rate || 1, DAYMS = 864e5;
+  const TIMING = { early: 0, good: 0, late: 0 }, TIMING_KNOWN = { early: 0, good: 0, late: 0 }, REVIEWS = { n: 0, right: 0 };
+  const priorP = it => { const r = rankOf(it); const b = r <= 400 ? 0.92 : r <= 1500 ? 0.7 : r <= 3000 ? 0.4 : 0.15; return Math.max(0, Math.min(0.98, (b + (S.vocab || 0)) * (S.reads === false ? 0.3 : 1))); };
+  const mem = it => { if (!(it.id in MEM)) MEM[it.id] = chance(priorP(it)) ? { s: 200, last: Date.now(), prior: true } : null; return MEM[it.id]; };
+  const recallP = it => { const m = mem(it); return m ? Math.pow(0.9, Math.max(0, Date.now() - m.last) / DAYMS / m.s) : 0.04; };
+  const expose = it => { if (!mem(it)) MEM[it.id] = { s: 0.8 * RATE, last: Date.now(), taught: Date.now() }; };
+  const retrieve = (it, ok, p, mode) => { const m = mem(it); if (!m) return expose(it);
+    /* timing is judged on real reviews (a day or more since the last look) of words the app taught; words he already knew are counted apart */
+    if (mode === 'review' && Date.now() - m.last >= 0.9 * DAYMS) { const T = m.taught ? TIMING : TIMING_KNOWN; if (m.taught) { REVIEWS.n++; if (ok) REVIEWS.right++; } if (p > 0.95) T.early++; else if (p >= 0.7) T.good++; else T.late++; }
+    m.s = ok ? Math.min(400, m.s * (1 + RATE * 3 * (1.2 - p))) : Math.max(0.6 * RATE, m.s * 0.3); m.last = Date.now(); };
+  /* ---- the clock: seconds a real person would spend, by activity ---- */
+  let DAYT = {}; const spend = (cat, secs) => { DAYT[cat] = (DAYT[cat] || 0) + secs; };
+  const daySecs = () => Object.values(DAYT).reduce((a, b) => a + b, 0);
+  const overBudget = () => !!S.budget && daySecs() >= S.budget * 60;
+  const COST = [[/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
+  const weakHits = [];   // every spelling answer on a double-letter word: [day, right]
 
   /* ---- Mateo's head ---- */
   const known = {};            // id -> 0..1 how well he knows the word
@@ -58,7 +93,8 @@ window.__simDone = false; window.__simReport = null;
     if (/(ea|ee|ou|ie|ei)/.test(w)) return w.replace(/ea|ee|ou|ie|ei/, m => ({ ea: 'ee', ee: 'ea', ou: 'ow', ie: 'ei', ei: 'ie' })[m]);
     return w.slice(0, -1) + (w.endsWith('s') ? 'z' : 's');
   };
-  const spellRight = it => chance(knows(it) * (1 - weakPattern(it.en.toLowerCase())));
+  const hasWeak = w => !!S.weak && /([a-z])\1/.test(w);
+  const slip = w => S.weak ? weakPattern(w) : 0.05;
   const mcRight = level => chance(level <= S.ability ? 0.88 : level <= S.ability + 2 ? 0.6 : 0.4);
   let wpm = S.wpm;
 
@@ -69,13 +105,18 @@ window.__simDone = false; window.__simReport = null;
 
   /* ---- one screen: look, decide, act. Returns a label for the log ---- */
   const passageByTitle = title => CONTENT.levels.flatMap(L => L.passages).find(p => p.title === title) || CONTENT.daily.find(d => d.title === title);
-  async function act(day) {
+  const tileErr = {};
+  async function act(day, label) {
     const e = RUN && RUN.q[RUN.i];
     const it = e && e.id ? ITEMS[e.id] : null;
     const inp = $('input.answer'), area = $('textarea.answer'), tiles = $$('.tile:not(:disabled)'), choices = $$('.choice');
+    /* a card that shows the word or the fact teaches it */
+    if (e && e.intro && e.key && ITEMS[e.key]) expose(ITEMS[e.key]);
+    if (it && !inp && !area && !tiles.length && !choices.length) expose(it);
     if (inp && it) {
       const target = it.en;
-      const ok = spellRight(it); learn(it, ok);
+      const p = recallP(it), ok = chance(p * (1 - slip(it.en.toLowerCase()))); retrieve(it, ok, p, e.mode);
+      if (hasWeak(it.en.toLowerCase())) weakHits.push([day, ok ? 1 : 0]);
       typeInto(inp, ok ? target : misspell(target.toLowerCase()));
       if (!ok) { await sleep(40); const again = $('input.answer'); if (again) typeInto(again, target); }
       return 'type ' + (ok ? 'ok' : 'miss');
@@ -90,7 +131,7 @@ window.__simDone = false; window.__simReport = null;
     }
     if (area && it) {
       const target = it.kind === 'sent' ? it.en : it.sentence;
-      const ok = chance(0.65 * knows(it) + 0.2);
+      const p = recallP(it), ok = chance(0.75 * p + 0.1); retrieve(it, ok, p, e.mode);
       area.value = ok ? target : target.split(' ').filter((w, i) => i !== 3).join(' ');
       area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       return 'sentence ' + (ok ? 'ok' : 'miss');
@@ -102,7 +143,9 @@ window.__simDone = false; window.__simReport = null;
       const want = need[pos];
       const right = tiles.find(t => t.textContent === want);
       if (!right) return 'build stuck';
-      if (chance(0.15)) { const wrong = tiles.find(t => t.textContent !== want); if (wrong) { wrong.click(); await sleep(10); } }
+      const p = recallP(it);
+      if (chance(0.5 * (1 - p))) { const wrong = tiles.find(t => t.textContent !== want); if (wrong) { wrong.click(); await sleep(10); tileErr[it.id] = 1; } }
+      if (pos === need.length - 1) { retrieve(it, !tileErr[it.id], p, e.mode); delete tileErr[it.id]; }
       right.click();
       return 'tile';
     }
@@ -120,9 +163,10 @@ window.__simDone = false; window.__simReport = null;
         if (q) { correct = q.a[q.correct]; level = CONTENT.levels.find(L => L.passages.includes(ps)).grade; }
       }
       const right = correct && choices.find(c => c.textContent.trim() === correct);
-      const ok = right ? mcRight(level) : false;
+      const p = it ? Math.max(recallP(it), 1 / choices.length) : null;
+      const ok = right ? (it ? chance(p) : mcRight(level)) : false;
       (ok ? right : choices.find(c => c !== right) || choices[0]).click();
-      if (it) learn(it, ok);
+      if (it) retrieve(it, ok, recallP(it), e.mode);
       return 'choice ' + (ok ? 'ok' : right ? 'miss' : 'unknown');
     }
     /* silent timed reading: Mateo reads at his speed, the clock moves, then Done */
@@ -131,7 +175,7 @@ window.__simDone = false; window.__simReport = null;
       const title = $('main h2') && $('main h2').textContent;
       const ps = passageByTitle(title);
       const words = ps ? ps.words || ps.text.split(/\s+/).length : $$('.passage .w').length;
-      PSHIFT += words / wpm * 60000;
+      PSHIFT += words / wpm * 60000; spend(label === 'daily read' ? 'dailyRead' : 'reading', words / wpm * 60);
       done.click();
       return 'read ' + words + 'w @' + wpm;
     }
@@ -155,8 +199,9 @@ window.__simDone = false; window.__simReport = null;
     while (RUN && steps < maxSteps) {
       await sleep(S.fast ? 30 : 400);
       const before = text();
-      const what = await act(day);
+      const what = await act(day, label);
       steps++;
+      if (what && !/^read /.test(what)) { const c = COST.find(x => x[0].test(what)); spend(label === 'daily read' ? 'dailyRead' : 'session', c ? c[1] : 3); }
       /* a wrong answer keeps its screen up to 1.8 s on purpose; only 4 s of no change is a stall */
       if (before === last) { same++; if (same >= 130) { issue(day, 'STUCK in ' + label + ' (' + what + ')', before); RUN = null; render(); break; } }
       else same = 0;
@@ -174,7 +219,8 @@ window.__simDone = false; window.__simReport = null;
   /* everyone gives a first name now */
   const nameBox = $('main input.answer'); if (nameBox) { nameBox.value = 'Mateo'; $('main [data-primary]').click(); await sleep(30); }
   else issue(0, 'no name step in onboarding', text());
-  clickText(/^(Sí|Yes)/); await sleep(30);
+  if (S.reads === false) { clickText(/^(Todavía|Not yet)/); await sleep(30); for (let i = 0; i < 3 && OB; i++) { const b = $('main [data-primary]'); if (b) b.click(); await sleep(40); } }
+  else { clickText(/^(Sí|Yes)/); await sleep(30); }
   /* onboarding is language, can you read, placement (10/20); job words are picked in Profile, so they are set after it */
   const placeLog = [];
   for (let i = 0; i < 12 && OB && OB.place && !OB.startGrade; i++) {
@@ -192,21 +238,25 @@ window.__simDone = false; window.__simReport = null;
   }
   R.placement = { items: placeLog.join(' '), placed: OB && OB.startGrade, wpmEst: OB && OB.place && OB.place.wpmEst };
   clickText(/^(Start|Empezar)$/); await sleep(50);
-  if (!P) { issue(0, 'onboarding did not finish', text()); P = { lang: S.lang, level: 'reader', inds: S.inds, when: 'when_night', created: Date.now(), grade: S.ability, passed: {} }; save(); }
+  if (!P) { issue(0, 'onboarding did not finish', text()); P = { lang: S.lang, level: S.reads === false ? 'beginner' : 'reader', inds: S.inds, when: 'when_night', created: Date.now(), grade: S.ability, passed: {} }; save(); }
   /* lesson 1 of the Sounds of English opens by itself after onboarding; he comes back to it on day 1 */
   if (SOUND) leaveSoundLesson();
   P.inds = S.inds.filter(id => CONTENT.industries.some(x => x.id === id)); P.order = null; save();
   SHIFT = 0; TAB = 'today';
 
   /* ---- the Sounds of English: one lesson a day. Watch (Done watching), then the five practice challenges ---- */
-  const pracRight = () => chance(0.9);
+  let earN = 0;
   async function drivePractice(day) {
     let steps = 0, stuck = 0;
     while (PRAC && !PRAC.over && steps < 80) {
       const A = PRAC, i = A.i, it = A.words[i];
       await sleep(30);
       if (PRAC !== A || A.over || A.i !== i) continue;
-      const ok = pracRight();
+      /* a practice challenge tests the ear for a sound, not memory of the word: a reader hears it right about
+         nine times in ten, someone new to English sounds starts near three in four and improves with practice */
+      const pk = recallP(it); earN++;
+      const ear = S.reads === false ? Math.min(0.92, 0.76 + earN * 0.0006) : 0.9;
+      const ok = chance(ear * (A.kind === 'type' ? 1 - slip(it.en) * 0.5 : 1)); if (mem(it)) retrieve(it, ok, pk, 'practice');
       const choices = $$('.stage.practice .choice'), inp = $('.stage.practice input.answer');
       if (choices.length && !choices.some(c => /right|wrong/.test(c.className))) {
         const c = A.kind === 'find' ? chunkOf(A.L, it.en) : it.en;
@@ -224,7 +274,7 @@ window.__simDone = false; window.__simReport = null;
   async function soundsDay(day) {
     if (soundsDone()) return { steps: 0, fails: 0 };
     const doneBefore = soundsState().done.length; let steps = 0, fails = 0;
-    for (let guard = 0; guard < 14 && soundsState().done.length === doneBefore; guard++) {
+    for (let guard = 0; guard < 14 && soundsState().done.length === doneBefore && !overBudget(); guard++) {
       PRAC = null; RUN = null; TAB = 'today'; render(); await sleep(30);
       const b = $('.card.main [data-primary]');
       if (!b) { issue(day, 'no button on the Sounds card', text()); break; }
@@ -232,10 +282,11 @@ window.__simDone = false; window.__simReport = null;
       if (SOUND) {
         const fin = $('main .actions [data-primary]');
         if (!fin) { issue(day, 'no Done watching button', text()); leaveSoundLesson(); break; }
+        spend('video', SOUND.L.duration / (P.soundsRate || 1.25) + 15);
         fin.click(); await sleep(40);
         if (SOUND) { issue(day, 'Done watching did not close the lesson', text()); leaveSoundLesson(); break; }
       } else if (PRAC) {
-        steps += await drivePractice(day);
+        const ps = await drivePractice(day); steps += ps; spend('practice', ps * 5 + 4);
         const last = LOG.filter(x => x.kind === 'soundpractice').pop(); if (last && !last.pass) fails++;
         if (!$('.stage.practice .pdots.big')) issue(day, 'no practice result screen', text());
       } else { issue(day, 'Sounds card button opened nothing', text()); break; }
@@ -252,18 +303,32 @@ window.__simDone = false; window.__simReport = null;
     /* a new week: the report card comes first; he reads it and taps Got it */
     const ok = btnBy(/^(Got it|Entendido)$/); if (ok) { ok.click(); await sleep(30); }
     const gradeBefore = P.grade, ownedBefore = ownedIds().length;
+    DAYT = {};
+    const dueNow = Object.keys(CARDS).filter(id => ITEMS[id] && CARDS[id].due <= Date.now() && (P.level === 'reader' || ['word', 'fact'].includes(ITEMS[id].kind)));
+    const backlog = dueNow.filter(id => !CARDS[id].seeded).length, backlogSeed = dueNow.length - backlog;
+    /* the warm-up first, the way the app opens */
+    PRAC = null; RUN = null; TAB = 'today'; render(); await sleep(30);
+    const wc = $('.warmcard [data-primary]');
+    if (wc) { wc.click(); await sleep(40); const st = $('main [data-primary]'); if (st) st.click(); await sleep(40);
+      if (WARM && WARM.reads) { const n = WARM.words.length, pace = Math.max(40, Math.min(150, Math.round(wpm * 0.85)));
+        PSHIFT += n / pace * 60000; $('main [data-primary]').click(); await sleep(40);
+        for (const b of $$('.ww')) { const p = recallP(b._it), ok = chance(Math.min(0.995, p + 0.03)); retrieve(b._it, ok, p, 'warmup'); if (!ok) b.click(); }
+        spend('warmup', n / pace * 60 + 8); const nx = $('main [data-primary]'); if (nx) nx.click(); await sleep(30);
+        if (WARM) { issue(day, 'warm-up did not close', text()); leaveWarm(); } }
+      else if (WARM) { for (const it of WARM.words) expose(it); spend('warmup', WARM.words.length * 1.6); let w8 = 0; while (WARM && w8++ < 150) await sleep(30); if (WARM) { issue(day, 'listen warm-up did not finish', text()); leaveWarm(); } } }
+    else if (day > 1) issue(day, 'no warm-up card', text());
     const snd = await soundsDay(day);
     TAB = 'today'; render(); await sleep(30);
     /* the level card's one action: today's practice (or one more round) */
     const go = $('.levelcard .actions button');
     let steps = 0, sessions = 0;
-    if (go) { go.click(); sessions++; steps += await drive(day, 'daily'); }
-    else issue(day, 'no session button on home', text());
+    if (go && !overBudget()) { go.click(); sessions++; steps += await drive(day, 'daily'); }
+    else if (!go) issue(day, 'no session button on home', text());
     /* the end screen may offer the fix; drive() handled it if he took it. Then the daily read, once. */
     render(); await sleep(30);
     const dr = $('.levelcard .dr-row button');
-    if (dr) { dr.click(); await sleep(30); steps += await drive(day, 'daily read', 60); }
-    else issue(day, 'no daily read button', text());
+    if (dr && !overBudget()) { dr.click(); await sleep(30); steps += await drive(day, 'daily read', 60); }
+    else if (!dr && canRead()) issue(day, 'no daily read button', text());
     render(); await sleep(30);
     const d = DAYS[today()] || {};
     const sk = skills().s;
@@ -272,13 +337,53 @@ window.__simDone = false; window.__simReport = null;
       speed: sk.speed.v != null ? Math.round(100 * sk.speed.v) : null, spelling: sk.spelling.v != null ? Math.round(100 * sk.spelling.v) : null,
       focus: weakest(2).join('+') || '', pattern: topPattern() || '', practice: P.practice ? 'yes' : '',
       sounds: soundsState().done.length, pracSteps: snd.steps, pracFails: snd.fails,
+      mins: Math.round(daySecs() / 6) / 10, split: Object.fromEntries(Object.entries(DAYT).map(([k, v]) => [k, Math.round(v / 6) / 10])),
+      backlog, backlogSeed, pace: P.pace || 1,
+      taught: Object.values(MEM).filter(m => m && m.taught).length, warm: (LOG.filter(x => x.kind === 'warmup' && x.speed).pop() || {}).speed || null,
       steps, minutes: Math.round(PSHIFT / 60000 * 10) / 10, errors: errsAt() - e0 });
     wpm = Math.round(wpm + 2 + rnd() * 2);   // he gets a little faster every day he reads
   }
   R.final = { level: P.grade, owned: ownedIds().length, coverage: Math.round(coverage() * 1000) / 10, log: LOG.length,
     opens: LOG.filter(x => x.kind === 'open').length, reads: LOG.filter(x => x.kind === 'read').length, passes: LOG.filter(x => x.kind === 'read' && x.pass).length,
     weekly: (() => { try { return weeklyReport().innerText.replace(/\s+/g, ' ').slice(0, 300); } catch (e) { return 'THROW ' + e.message; } })() };
+  /* ---- what was really learned: ask the hidden memory ---- */
+  const now = Date.now(), Rn = m => Math.pow(0.9, Math.max(0, now - m.last) / DAYMS / m.s);
+  const taught = Object.entries(MEM).filter(([, m]) => m && m.taught);
+  const kept = taught.filter(([, m]) => Rn(m) >= 0.7).length;
+  const older = taught.filter(([, m]) => now - m.taught >= 7 * DAYMS), olderKept = older.filter(([, m]) => Rn(m) >= 0.7).length;
+  const appCards = Object.keys(CARDS).filter(id => ITEMS[id] && !CARDS[id].seeded && ITEMS[id].kind !== 'sent' && MEM[id]);
+  const appOwned = appCards.filter(id => CARDS[id].s >= 7), trulyOwned = id => MEM[id].s >= 7 && Rn(MEM[id]) >= 0.8;
+  const seeded = Object.keys(CARDS).filter(id => CARDS[id].seeded && ITEMS[id]);
+  const mins = R.days.map(d => d.mins), avg = a => a.length ? Math.round(10 * a.reduce((p, q) => p + q, 0) / a.length) / 10 : null;
+  const split = {}; for (const d of R.days) for (const [k, v] of Object.entries(d.split)) split[k] = (split[k] || 0) + v;
+  const wk = (a, b) => { const x = weakHits.filter(h => h[0] >= a && h[0] <= b); return x.length ? Math.round(100 * x.reduce((p, h) => p + h[1], 0) / x.length) + '% of ' + x.length : null; };
+  const allType = LOG.filter(x => x.w && ITEMS[x.id]), dbl = x => /([a-z])\1/.test(ITEMS[x.id].en);
+  const libDouble = CONTENT.items.filter(i => i.kind === 'word' && /([a-z])\1/.test(i.en)).length / CONTENT.items.filter(i => i.kind === 'word').length;
+  const totalMin = mins.reduce((p, q) => p + q, 0);
+  R.study = {
+    who: { reads: S.reads !== false, ability: S.ability, wpm: S.wpm, rate: RATE, weak: !!S.weak, budget: S.budget || 'none', days: S.days },
+    minutesPerDay: avg(mins), minutesMax: Math.max(...mins), minutesSplit: Object.fromEntries(Object.entries(split).map(([k, v]) => [k, Math.round(v)])),
+    taught: taught.length, keptNow: kept, keptPct: taught.length ? Math.round(100 * kept / taught.length) : null,
+    taughtOverAWeekAgo: older.length, ofThoseKept: older.length ? Math.round(100 * olderKept / older.length) + '%' : null,
+    keptPerHour: totalMin ? Math.round(10 * kept / (totalMin / 60)) / 10 : null,
+    reviews: REVIEWS.n, reviewsRight: REVIEWS.n ? Math.round(100 * REVIEWS.right / REVIEWS.n) + '%' : null,
+    reviewTiming: (() => { const t = TIMING.early + TIMING.good + TIMING.late || 1; return { n: t, tooEarly: Math.round(100 * TIMING.early / t) + '%', wellTimed: Math.round(100 * TIMING.good / t) + '%', tooLate: Math.round(100 * TIMING.late / t) + '%' }; })(),
+    reviewsOfWordsAlreadyKnown: TIMING_KNOWN.early + TIMING_KNOWN.good + TIMING_KNOWN.late,
+    lost: taught.filter(([, m]) => Rn(m) < 0.5).length,
+    backlogAvg: avg(R.days.map(d => d.backlog)), backlogMax: Math.max(...R.days.map(d => d.backlog)), backlogEnd: R.days[R.days.length - 1].backlog,
+    pace: P.pace || 1, paceLog: LOG.filter(x => x.kind === 'pace').map(x => x.from + '>' + x.to + ' at ' + x.recalled + '%'),
+    newPerDay: avg(R.days.map((d, i) => d.taught - (i ? R.days[i - 1].taught : 0))),
+    appSaysOwned: appOwned.length, ofThoseTrulyOwned: appOwned.length ? Math.round(100 * appOwned.filter(trulyOwned).length / appOwned.length) + '%' : null,
+    trulyOwnedButAppSaysNo: appCards.filter(id => CARDS[id].s < 7 && trulyOwned(id)).length,
+    seededByPlacement: seeded.length, seededTrulyKnown: seeded.length ? Math.round(100 * seeded.filter(id => { const m = mem(ITEMS[id]); return m && Rn(m) >= 0.8; }).length / seeded.length) + '%' : null,
+    weakPattern: S.weak ? { firstThird: wk(1, Math.floor(S.days / 3)), lastThird: wk(S.days - Math.floor(S.days / 3) + 1, S.days),
+      shareOfTypedPractice: allType.length ? Math.round(100 * allType.filter(dbl).length / allType.length) + '%' : null, shareOfLibrary: Math.round(100 * libDouble) + '%', coachSawIt: topPattern() } : null,
+    level: [R.placement && R.placement.placed || P.placed || 1, P.grade], soundsDoneOnDay: (R.days.find(d => d.sounds >= 12) || {}).day || null, soundsDone: soundsState().done.length,
+    warmup: { first: (R.days.find(d => d.warm) || {}).warm || null, last: (R.days.slice().reverse().find(d => d.warm) || {}).warm || null, step: P.warm ? P.warm.step : null },
+    needs: (() => { try { return needs().weak.map(x => x.kind + ' ' + Math.round(x.v * 100) + '%'); } catch (e) { return 'THROW ' + e.message; } })(),
+    issues: R.issues.length, errors: (window.__errs || []).length,
+  };
   R.errs = (window.__errs || []).slice();
-  window.Date = RealDate; performance.now = realPerf; window.setTimeout = realST;
+  window.Date = RealDate; performance.now = realPerf; window.setTimeout = realST; window.clearTimeout = realCT;
   window.__simReport = R; window.__simDone = true;
 })();
