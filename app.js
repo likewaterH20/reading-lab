@@ -834,12 +834,18 @@ const PHASES = {
     const fb = h('p', { class: 'note warn' });
     const area = h('textarea', { class: 'answer long', rows: 2, autocomplete: 'off', autocapitalize: 'sentences', spellcheck: 'false', lang: 'en', translate: 'no' });
     let tries = 0;
+    const hinted = new Set();   // a form hint is given once; the same sentence sent again is accepted
+    const hint = (k, id) => { if (hinted.has(k)) return false; hinted.add(k); fb.textContent = t(id); tries++; area.focus(); return true; };
     const check = () => {
       const v = area.value.trim(); if (!v) return;
       const words = v.split(/\s+/).filter(Boolean);
       const has = new RegExp('(^|[^a-z])' + w.replace(/[^a-z ]/g, '') + '[a-z]*([^a-z]|$)').test(v.toLowerCase());
       if (!has) { fb.textContent = t('use_missing', { w: it.en }); tries++; return; }
       if (words.length < 5) { fb.textContent = t('use_short'); tries++; return; }
+      /* real feedback on the sentence itself (11/29): it must be yours, and it is written like a sentence */
+      if (it.sentence && norm(v) === norm(it.sentence)) { fb.textContent = t('use_own'); tries++; return; }
+      if (/^[a-z]/.test(v) && hint('cap', 'use_cap')) return;
+      if (!/[.?!]["')\]]?$/.test(v) && hint('end', 'use_end')) return;
       LOG.push({ t: Date.now(), kind: 'use', id: it.id, len: words.length, tries, text: v.slice(0, 120) });
       const sentEl = it.sentence ? sentenceBlock(it.sentence, it.en) : null;
       mount(host, h('div', { class: 'eyebrow ok' }, t('use_ok')),

@@ -8,6 +8,28 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-29: depth pass + mobile (his words: "build it", "this also has to be MOBILE friendly and work perfectly on mobile")
+
+- **Lesson cards**: lessons 3-7 and 9-12 follow the video like lesson 1 (4 to 8 cards, example words that
+  light up, one coach pause). Authored in `build/sounds_course.py` (`BLOCKS`) from the YouTube captions:
+  card times come from the narration (reliable), example words are only the ones the captions give
+  clearly and that fit the spelling (lit at about the second he says them). **Nobody has watched these
+  against the video yet**: Rafael should play one lesson and say if a card is early or late.
+  Lesson 2 has no captions; it and lesson 8 keep chapter cards plus one coach pause.
+  Captions: `yt-dlp --skip-download --write-auto-subs --sub-format json3` (never the video).
+- **Sound-checked drill words**: a spelling pattern lies ("young" has ou, "by" ends in y, "going" has oi,
+  "work" has or). `make_content.py` now checks every drill word against the CMU dictionary and ships
+  `L.words = [[word, chunk], ...]` per lesson; `lessonWords(L)` / `chunkOf(L, en)` in sounds.js use it for
+  the five practice challenges and the coach pause. Build prints the count per lesson and asserts >= 12.
+- **Use it**: three new checks: not the example sentence (blocks), capital letter and end mark (each
+  hinted once, then accepted). Part of speech is NOT checked (not possible offline).
+- **Intro card 2** in English no longer mentions Spanish (new clip).
+- **Mobile**: every control is at least 44px on touch or narrow screens; the header fits 320px.
+  `tools/sweep.js` now runs a layout check on every screen (page wider than the window, element past the
+  right edge, squeezed text, tap target under 44px, input under 16px) and plays every lesson's cards.
+  **Run the sweep three times: desktop, 375 wide and 320 wide** (`resize_window`). All clean: 4 x 145.
+- Build venv: `python3 -m venv $SP/wf && $SP/wf/bin/pip install wordfreq pronouncing edge-tts`.
+
 Paste this into a new chat. Current as of 2026-09-24.
 Also read `CLAUDE.md` (rules, loaded automatically in this folder) and
 `RESEARCH.md` (evidence, graded honestly).

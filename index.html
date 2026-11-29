@@ -232,6 +232,8 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .letters span { width: 40px; height: 44px; display: grid; place-items: center; border-radius: var(--r); background: var(--panel-2); font: 700 22px/1 var(--read); color: var(--muted); transition: background .15s, color .15s; }
 .letters span.lit { background: var(--accent); color: var(--accent-ink); }
 .letters span.past { color: var(--text); }
+/* a lesson's example words light up the same way the alphabet does */
+.letters.words span { width: auto; padding: 0 14px; font-size: 20px; }
 .coachbox { border-left: 3px solid var(--accent); padding-left: 14px; display: flex; flex-direction: column; gap: 10px; }
 .wrow.now { box-shadow: inset 3px 0 0 var(--accent); }
 /* the iPhone keyboard holder: in the page so iOS keeps the keyboard, invisible, never zooms (16px) */
@@ -328,6 +330,28 @@ h2.q { font: 700 clamp(21px, 5vw, 25px)/1.35 var(--read); }
   .pairrow .rs { grid-column: 1 / -1; margin-top: -6px; }
   .melrow { grid-template-columns: 1fr; gap: 4px; }
   .arrowline { width: 100%; max-width: 260px; }
+}
+/* FINGERS, NOT A MOUSE (his 11/29 word: "has to be MOBILE friendly and work perfectly on mobile"):
+   on a touch screen or a narrow one, every control is at least 44px tall, the size a thumb hits reliably.
+   Secondary buttons, tabs, chips and the wordmark were 30 to 35px. */
+@media (pointer: coarse), (max-width: 520px) {
+  .btn, .ghost, button.chip, .tab, .linkish, .lnum { min-height: 44px; }
+  .ghost, button.chip, .tab { display: inline-flex; align-items: center; justify-content: center; }
+  .linkish { display: inline-flex; align-items: center; }
+  .lnum { width: 44px; height: 44px; }
+  .pf { min-width: 44px; justify-content: center; }
+  .vmute { width: 44px; height: 44px; }
+  .brand { padding: 14px 0; }
+  .bar { padding-top: 2px; padding-bottom: 2px; }
+  .tab { padding-left: 4px; padding-right: 4px; }
+}
+/* the smallest phones (320px): the header still fits the wordmark, three tabs and the profile button */
+@media (max-width: 360px) {
+  .bar { padding-left: 12px; padding-right: 12px; gap: 2px; }
+  #nav { gap: 6px; }
+  .brand { font-size: 15px; padding: 15px 0; }
+  .tab { font-size: 13px; padding-left: 2px; padding-right: 2px; }
+  .pf { min-width: 40px; }
 }
 </style>
 </head>

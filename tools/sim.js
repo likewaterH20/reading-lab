@@ -206,7 +206,7 @@ window.__simDone = false; window.__simReport = null;
       const ok = pracRight();
       const choices = $$('.stage.practice .choice'), inp = $('.stage.practice input.answer');
       if (choices.length && !choices.some(c => /right|wrong/.test(c.className))) {
-        const c = A.kind === 'find' ? A.L.chunks.find(x => it.en.includes(x)) : it.en;
+        const c = A.kind === 'find' ? chunkOf(A.L, it.en) : it.en;
         const right = choices.find(b => b.textContent.trim() === c);
         if (!right) { issue(day, 'practice: right answer not among the choices', A.kind + ' ' + it.en + ' | ' + choices.map(b => b.textContent).join(',')); leavePractice(); return steps; }
         (ok ? right : choices.find(b => b !== right)).click(); steps++;

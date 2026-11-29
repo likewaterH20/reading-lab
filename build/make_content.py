@@ -289,10 +289,124 @@ for L in SC.LESSONS:
     check(len(hits) >= 8, "sound lesson %d (%s) matches only %d library words" % (L["n"], L["title"], len(hits)))
     for b in L.get("blocks", []):
         check(b["t"] < b["end"] <= L["duration"], "sound lesson %d block at %s has bad times" % (L["n"], b["t"]))
+        for m in b.get("marks", []):
+            check(b["t"] <= m["t"] < b["end"], "sound lesson %d: mark %s at %s is outside its block %s-%s" % (L["n"], m["x"], m["t"], b["t"], b["end"]))
+    bl = L.get("blocks", [])
+    check(bl and bl[0]["t"] == 0 and bl[-1]["end"] == L["duration"], "sound lesson %d: blocks must cover the whole video" % L["n"])
+    for x, y in zip(bl, bl[1:]):
+        check(x["end"] == y["t"], "sound lesson %d: gap or overlap between blocks at %s" % (L["n"], x["end"]))
 sounds = [{**{k: v for k, v in L.items()}, "chunks": SC.CHUNKS[L["n"]]} for L in SC.LESSONS]
 for L in sounds:
     with_chunk = [it for it in single_words if re.search(L["pattern"], it["en"]) and any(c in it["en"] for c in L["chunks"])]
     check(len(with_chunk) >= 10, "sound lesson %d: only %d library words carry one of its chunks" % (L["n"], len(with_chunk)))
+
+
+# ---------------- sound-checked drill words (11/29) ----------------
+# A lesson's pattern is a SPELLING pattern, and English spelling lies: "young" has ou but not the
+# ou of "out", "by" ends in y but is not a long e, "going" has oi across two syllables, "work" has
+# or but says er. Every drill word is therefore checked against the CMU pronouncing dictionary:
+# the letters that carry the lesson's chunk must line up with the lesson's sound. A word that
+# cannot be lined up is left out (strict on purpose). Shipped as L["words"] = [[word, chunk], ...].
+VOWL = set("aeiou")
+ARPA_V = {"AA","AE","AH","AO","AW","AY","EH","ER","EY","IH","IY","OW","OY","UH","UW"}
+def vowel_groups(w):
+    gs, i, n = [], 0, len(w)
+    while i < n:
+        c = w[i]
+        isv = c in VOWL or (c == "y" and i > 0)
+        if c == "u" and i > 0 and w[i-1] == "q": isv = False
+        if isv:
+            j = i
+            while j < n and (w[j] in VOWL or w[j] == "y"): j += 1
+            gs.append((i, j)); i = j
+        else: i += 1
+    if len(gs) > 1 and gs[-1] == (n - 1, n) and w[-1] == "e":          # silent final e
+        if not (n >= 3 and w[-2] == "l" and w[-3] not in VOWL and w[-3] != "y"): gs.pop()   # -le keeps its syllable
+    return gs
+def prons(w):
+    return [[re.sub(r"\d", "", p) for p in pr.split()] for pr in pronouncing.phones_for_word(w)]
+def vowel_at(w, s, e, allowed, then_r=False):
+    """True if the vowel letters w[s:e] are one whole vowel group that says one of `allowed`."""
+    gs = vowel_groups(w)
+    if (s, e) not in gs: return False
+    gi = gs.index((s, e))
+    for ph in prons(w):
+        vs = [k for k, x in enumerate(ph) if x in ARPA_V]
+        if len(vs) != len(gs): continue
+        k = vs[gi]; v = ph[k]
+        if v not in allowed: continue
+        if then_r and v != "ER" and not (k + 1 < len(ph) and ph[k+1] == "R"): continue
+        return True
+    return False
+def has_seq(w, seq, start=False):
+    for ph in prons(w):
+        if start:
+            if ph[:len(seq)] == seq: return True
+        elif any(ph[i:i+len(seq)] == seq for i in range(len(ph))): return True
+    return False
+SHORT = {"a": {"AE"}, "e": {"EH"}, "i": {"IH"}, "o": {"AA", "AO"}, "u": {"AH"}}
+LONGV = {"a": {"EY"}, "e": {"IY"}, "i": {"AY"}, "o": {"OW"}, "u": {"UW"}}
+BLEND = {"bl":"B L","br":"B R","cl":"K L","cr":"K R","dr":"D R","fl":"F L","fr":"F R","gl":"G L","gr":"G R","pl":"P L","pr":"P R",
+         "sc":"S K","sk":"S K","sl":"S L","sm":"S M","sn":"S N","sp":"S P","st":"S T","sw":"S W","tr":"T R","tw":"T W"}
+DIGR = {"ch": [["CH"]], "sh": [["SH"]], "th": [["TH"], ["DH"]], "wh": [["W"]], "ph": [["F"]], "ck": [["K"]], "ng": [["NG"]]}
+VCH = {"ai": {"EY"}, "ay": {"EY"}, "ee": {"IY"}, "ea": {"IY"}, "igh": {"AY"}, "oa": {"OW"}, "ue": {"UW"}, "ew": {"UW"},
+       "oi": {"OY"}, "oy": {"OY"}, "ou": {"AW"}, "ow": {"AW"}, "au": {"AO", "AA"}, "aw": {"AO", "AA"}, "oo": {"UW", "UH"}}
+RCH = {"ar": {"AA"}, "er": {"ER"}, "ir": {"ER"}, "or": {"AO"}, "ur": {"ER"}}
+def vchunk(w, c, allowed):
+    """the chunk's vowel letters must be a whole vowel group saying the sound; returns True/False"""
+    vp = len(c) - len(c.lstrip("aeiouy"))            # leading vowel letters of the chunk (igh -> i, ew -> e)
+    for m in re.finditer(c, w):
+        if vowel_at(w, m.start(), m.start() + vp, allowed): return True
+    return False
+def magic_e(w, letter=None):
+    m = re.match(r"^[%s]{1,3}([aeiou])[%s]e$" % (SC.CONSONANTS, SC.CONSONANTS), w)
+    if not m or (letter and m.group(1) != letter): return False
+    return vowel_at(w, m.start(1), m.start(1) + 1, LONGV[m.group(1)])
+def final_y(w, allowed, short_only=False):
+    if not re.search(r"[%s]y$" % SC.CONSONANTS, w): return False
+    if short_only and not re.match(r"^[%s]{1,3}y$" % SC.CONSONANTS, w): return False
+    return vowel_at(w, len(w) - 1, len(w), allowed)
+def sound_chunk(n, w):
+    """the chunk of lesson n that word w really carries: a chunk string, "" (fits, no chunk), or None"""
+    if n in (1, 2):
+        m = re.match(r"^[%s]{1,2}([aeiou])[%s]{1,2}$" % (SC.CONS_NOY, SC.CONS_NOY), w)
+        return m.group(1) if m and vowel_at(w, m.start(1), m.start(1) + 1, SHORT[m.group(1)]) else None
+    if n == 3:
+        for b in sorted(BLEND, key=len, reverse=True):
+            if w.startswith(b) and has_seq(w, BLEND[b].split(), start=True): return b if b in SC.CHUNKS[3] else ""
+        return None
+    if n == 4:
+        for c in SC.CHUNKS[4]:
+            if c in w and any(has_seq(w, q) for q in DIGR[c]): return c
+        return None
+    if n == 6:
+        for c in SC.CHUNKS[6]:
+            for m in re.finditer(c, w):
+                nxt = w[m.end():m.end() + 1]
+                if nxt in VOWL or nxt == "y": continue        # around, very, parent: the r starts the next syllable
+                if vowel_at(w, m.start(), m.start() + 1, RCH[c], then_r=True): return c
+        return "" if magic_e(w) else None
+    own = {5: ["ai", "ay", "ee", "ea", "igh", "oa", "ue", "ew"], 7: ["ai", "ay"], 8: ["ee", "ea"], 9: ["igh"], 10: ["oa"],
+           11: ["ue", "ew"], 12: ["oi", "oy", "ou", "ow", "au", "aw", "oo"]}[n]
+    for c in own:
+        if c in w and vchunk(w, c, VCH[c]): return c
+    if n == 5 and magic_e(w): return ""
+    if n == 7 and magic_e(w, "a"): return ""
+    if n == 8 and final_y(w, {"IY"}): return ""
+    if n == 9 and (magic_e(w, "i") or final_y(w, {"AY"}, short_only=True)): return ""
+    if n == 10 and (magic_e(w, "o") or (re.search(r"ol[dt]$", w) and vowel_at(w, w.index("ol"), w.index("ol") + 1, {"OW"}))): return ""
+    if n == 11 and magic_e(w, "u"): return ""
+    return None
+drill = sorted({it["en"] for it in single_words if len(it["en"]) <= 8 and it["en"].isalpha()})
+for L in sounds:
+    ws = [[w, c] for w in drill for c in [sound_chunk(L["n"], w)] if c is not None and re.search(L["pattern"], w)]
+    L["words"] = ws
+    chunked = [x for x in ws if x[1]]
+    check(len(ws) >= 12, "sound lesson %d: only %d sound-checked words" % (L["n"], len(ws)))
+    check(len(chunked) >= 8, "sound lesson %d: only %d sound-checked words carry a chunk (find the sound needs them)" % (L["n"], len(chunked)))
+    print("  lesson %2d: %3d sound-checked words, %3d with a chunk" % (L["n"], len(ws), len(chunked)))
+if fails:
+    print("FAILED %d checks:" % len(fails)); [print("  -", f) for f in fails]; sys.exit(1)
 
 content = {"items": items, "levels": levels, "daily": daily, "facts": [f["id"] for f in facts], "sounds": sounds, "soundsChannel": SC.CHANNEL_URL, "soundsExcept": sorted(SC.EXCEPT),
            "topics": [{"id": t[0], "en": t[1], "es": t[2]} for t in C.LIFE_TOPICS], "starter": starter, "industries": industries, "core": core_ids,

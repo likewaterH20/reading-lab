@@ -70,6 +70,15 @@ function soundsCard() {
           'aria-label': t('so_lesson', { n: x.n }), onclick: () => startSoundLesson(x.n) }, String(x.n));
       }))) : null);
 }
+/* SOUND-CHECKED WORDS (11/29). A spelling pattern alone lies ("young" has ou, "by" ends in y, "work" has or),
+   so the build checks every drill word against a pronouncing dictionary and ships, per lesson, only the words
+   whose letters really say the lesson's sound, each with the chunk it carries: L.words = [[word, chunk], ...]. */
+const WORD_BY_EN = (() => { const m = {}; for (const it of CONTENT.items) if (it.kind === 'word' && !m[it.en]) m[it.en] = it; return m; })();
+function lessonWords(L) {
+  if (!L._w) L._w = (L.words || []).map(([w, c]) => ({ it: WORD_BY_EN[w], c })).filter(x => x.it && !SOUND_EXCEPT.has(x.it.en));
+  return L._w.filter(x => clipUrl('en', x.it.en, false));
+}
+const chunkOf = (L, en) => { const x = (L._w || lessonWords(L) && L._w).find(x => x.it.en === en); return x ? x.c : ''; };
 /* words from the library that carry this lesson's pattern: the drill after the video */
 const SOUND_EXCEPT = new Set(CONTENT.soundsExcept || []);
 function soundLessonWords(L, n = 6) {
@@ -80,9 +89,17 @@ function soundLessonWords(L, n = 6) {
   return [...pick(started).slice(0, Math.ceil(n / 2)), ...pick(fresh)].slice(0, n).map(it => it.id);
 }
 /* sample words for the coach pause: short vowels, or hard and soft c/g */
-function coachWords(which) {
+function coachWords(which, L) {
   const words = CONTENT.items.filter(it => it.kind === 'word' && !it.en.includes(' ') && it.en === it.en.toLowerCase() && clipUrl('en', it.en, false) && !SOUND_EXCEPT.has(it.en));
   const first = (rx, k) => words.filter(it => rx.test(it.en)).sort((a, b) => (a.rank || 9999) - (b.rank || 9999)).slice(0, k);
+  if (which === 'lesson') {
+    /* this lesson's own pattern on real library words: the most common first, one per sound chunk where possible */
+    const pool = lessonWords(L).filter(x => x.it.en.length <= 6).sort((a, b) => (a.it.rank || 9999) - (b.it.rank || 9999) || a.it.en.length - b.it.en.length);
+    const out = [], used = new Set();
+    for (const x of pool) { if (x.c && !used.has(x.c)) { used.add(x.c); out.push(x.it); } if (out.length >= 4) break; }
+    for (const x of pool) { if (out.length >= 4) break; if (!out.includes(x.it)) out.push(x.it); }
+    return out;
+  }
   if (which === 'vowels') {
     /* the beginner sound groups carry a clean short-vowel word each (map, sit, hot, bus...) */
     const fromStarter = ['a', 'e', 'i', 'o', 'u'].map(v => { const g = CONTENT.starter.find(x => x.letters === v); return g && ITEMS[g.words[0]]; }).filter(Boolean);
@@ -208,11 +225,12 @@ function soundLessonScreen() {
     mount(live,
       h('div', { class: 'eyebrow' }, b.kind === 'say' ? t('so_say') : b.kind === 'rule' ? t('so_rule') : t('so_lesson', { n: L.n })),
       h('p', { class: 'lead' }, P.lang === 'es' ? b.es : b.en),
-      b.marks ? h('div', { class: 'letters', translate: 'no', lang: 'en' }, b.marks.map(m => h('span', null, m.x))) : null,
+      b.marks ? h('div', { class: 'letters' + (b.marks.some(m => m.x.length > 1) ? ' words' : ''), translate: 'no', lang: 'en' }, b.marks.map(m => h('span', null, m.x))) : null,
       h('div', { class: 'row' }, btn(t('so_again'), () => { seek(b.t); playVid(); }, 'ghost small')));
   }
   function showCoach(b) {
-    const words = coachWords(b.coach);
+    const words = coachWords(b.coach, L);
+    if (!words.length) { playVid(); return; }
     const hear = async () => { for (const w of words) { await say('en', w.en); await wait(250); if (!SOUND) return; } };
     const heard = h('p', { class: 'note' });
     /* with a microphone: say each word, the app checks it (the same ear the arcade uses) */
@@ -314,9 +332,7 @@ const PR_KINDS = ['pick', 'find', 'type', 'say', 'quick'];
 let PRAC = null;
 function practiceWords(L, need, kind) {
   const st = soundsState();
-  const rx = new RegExp(L.pattern), chunk = w => L.chunks.find(c => w.includes(c));
-  let pool = CONTENT.items.filter(it => it.kind === 'word' && !it.en.includes(' ') && it.en === it.en.toLowerCase() && it.en.length <= 8
-    && rx.test(it.en) && !SOUND_EXCEPT.has(it.en) && clipUrl('en', it.en, false) && (kind !== 'find' || chunk(it.en)));
+  let pool = lessonWords(L).filter(x => kind !== 'find' || x.c).map(x => x.it);
   const recent = new Set(st.used[L.n] || []);
   pool = [...pool.filter(it => !recent.has(it.id)).sort(() => Math.random() - 0.5), ...pool.filter(it => recent.has(it.id)).sort(() => Math.random() - 0.5)];
   return pool.slice(0, need);
@@ -379,7 +395,7 @@ function practiceItem() {
     mount(host, hear(), choice([it.en, ...soundAlikes(it.en)].sort(() => Math.random() - 0.5), it.en));
     say('en', it.en);
   } else if (A.kind === 'find') {
-    const c = A.L.chunks.find(x => it.en.includes(x)), at = it.en.indexOf(c);
+    const c = chunkOf(A.L, it.en), at = it.en.indexOf(c);
     const blanked = it.en.slice(0, at) + '_'.repeat(Math.max(1, c.length)) + it.en.slice(at + c.length);
     const others = A.L.chunks.filter(x => x !== c).sort(() => Math.random() - 0.5).slice(0, 2);
     const host = practiceShell(t('pr_find_q'));

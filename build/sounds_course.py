@@ -91,3 +91,146 @@ LESSONS = [
   "pattern": "(oi|oy|ou|ow|au|aw|oo)", "pattern_name": {"en": "words with oi, oy, ou, ow, au, aw, oo", "es": "palabras con oi, oy, ou, ow, au, aw, oo"}, "tip": {"en": "oi and oy are the Spanish oi in hoy. ou and ow are au in auto. oo has two sounds: food (long) and good (short).", "es": "oi y oy son el oi de hoy. ou y ow son el au de auto. oo tiene dos sonidos: food (larga) y good (corta)."},
   "blocks": [{"t": 0, "end": 28, "kind": "intro", "en": "Introduction to Lesson 12. Repeat every word after him.", "es": "Introducción a la lección 12. Repite cada palabra después de él."}, {"t": 28, "end": 58, "kind": "rule", "en": "Pronouncing the a sound. Repeat every word after him.", "es": "El sonido a de au y aw. Repite cada palabra después de él."}, {"t": 58, "end": 83, "kind": "rule", "en": "Understanding ow and ou. Repeat every word after him.", "es": "Los sonidos ow y ou. Repite cada palabra después de él."}, {"t": 83, "end": 111, "kind": "rule", "en": "Blending the oi sound. Repeat every word after him.", "es": "El sonido oi. Repite cada palabra después de él."}, {"t": 111, "end": 146, "kind": "rule", "en": "Short e sound with ea. Repeat every word after him.", "es": "La e corta escrita ea. Repite cada palabra después de él."}, {"t": 146, "end": 179, "kind": "rule", "en": "Pronouncing the short oo. Repeat every word after him.", "es": "La oo corta. Repite cada palabra después de él."}, {"t": 179, "end": 210, "kind": "rule", "en": "Conclusion and resources. Repeat every word after him.", "es": "Cierre y recursos. Repite cada palabra después de él."}]},
 ]
+
+# ---------------------------------------------------------------------------
+# 11/29: lessons 3-7 and 9-12 get the same follow-along as lesson 1 (his go:
+# "build it"). Authored from the videos' captions: card times come from the
+# teacher's narration (clear speech, reliable to about a second); example
+# words are only the ones the captions give clearly AND that fit the lesson's
+# spelling, lit at the second he says them (approximate). A "coach": "lesson"
+# pause stops the video after a repeat-after-me stretch and has the learner
+# say real library words with that lesson's pattern.
+# Lesson 2 has no captions on YouTube; it keeps its chapter cards.
+def W(*pairs): return [{"t": t, "x": w} for t, w in pairs]
+def B(t, end, kind, en, es, marks=None, coach=None):
+    b = {"t": t, "end": end, "kind": kind, "en": en, "es": es}
+    if marks: b["marks"] = marks
+    if coach: b["coach"] = coach
+    return b
+
+BLOCKS = {
+ 3: [
+  B(0, 33, "intro", "Two or three consonants side by side blend. Each letter keeps its own sound. You just say them fast.",
+    "Dos o tres consonantes juntas se unen. Cada letra conserva su sonido. Solo las dices rápido."),
+  B(33, 67, "say", "Blends at the start of a word. Repeat each word after him.", "Grupos al inicio de la palabra. Repite cada palabra después de él.",
+    W((37.6, "crab"), (47.2, "step"), (55, "clip"), (61, "flag"), (64.8, "frog"))),
+  B(67, 96, "say", "More blends: sk, sl, sw, str. Repeat each word.", "Más grupos: sk, sl, sw, str. Repite cada palabra.",
+    W((72, "skunk"), (79.1, "sled"), (85, "swan"), (88.7, "strap")), "lesson"),
+  B(96, 113, "intro", "You can read many short words now. Next: letters that join to make a new sound.",
+    "Ya puedes leer muchas palabras cortas. Sigue: letras que se juntan y hacen un sonido nuevo."),
+ ],
+ 4: [
+  B(0, 30, "intro", "A consonant next to the letter h makes a new sound: ch, sh, th, wh, ph. These are very common.",
+    "Una consonante junto a la h hace un sonido nuevo: ch, sh, th, wh, ph. Son muy comunes."),
+  B(30, 83, "say", "The h sounds. Repeat each word after him.", "Los sonidos con h. Repite cada palabra después de él.",
+    W((35.4, "check"), (46.1, "punch"), (57, "graph"), (62.2, "fish"), (66, "shop"))),
+  B(83, 112, "say", "ng and ck are also common, and qu says kw. Repeat each word.", "ng y ck también son comunes, y qu suena kw. Repite cada palabra.",
+    W((99, "ring"), (105.3, "duck"), (109.7, "squeeze")), "lesson"),
+  B(112, 141, "say", "k and w are sometimes silent: kn says n, wr says r.", "La k y la w a veces son mudas: kn suena n, wr suena r.",
+    W((132, "knot"), (137.2, "wrist"))),
+  B(141, 155, "intro", "You can read and spell many words now. Next: the long vowel sounds.",
+    "Ya puedes leer y escribir muchas palabras. Sigue: las vocales largas."),
+ ],
+ 5: [
+  B(0, 40, "intro", "First the short vowels again. Then the long ones: a long vowel says the name of its letter, a, e, i, o, u.",
+    "Primero las vocales cortas otra vez. Luego las largas: la vocal larga dice el nombre de su letra, a, e, i, o, u."),
+  B(40, 62, "say", "One letter, long sound. Repeat each word after him.", "Una letra, sonido largo. Repite cada palabra después de él.",
+    W((50.3, "child"), (58, "hold"), (60.2, "gold"))),
+  B(62, 74, "rule", "I, he, she, we: small words where the vowel says its own name. You will see them everywhere.",
+    "I, he, she, we: palabras pequeñas donde la vocal dice su nombre. Las verás en todas partes."),
+  B(74, 98, "rule", "y at the end of a word. One sound in the word: y says i, as in my. Two or more sounds: y says ee, as in happy.",
+    "La y al final. Si la palabra tiene un solo sonido, la y suena ai, como en my. Si tiene dos o más, suena i, como en happy."),
+  B(98, 121, "say", "y says i. Repeat each word.", "La y suena ai. Repite cada palabra.",
+    W((103, "cry"), (109, "fly"), (113.5, "sky"), (117.5, "spy"))),
+  B(121, 153, "say", "y says ee. Repeat each word.", "La y suena i. Repite cada palabra.",
+    W((131.2, "baby"), (142.9, "candy"), (150, "happy")), "lesson"),
+  B(153, 165, "rule", "i at the end of a word usually says ee: ski, taxi.", "La i al final de una palabra casi siempre suena i: ski, taxi."),
+  B(165, 176, "intro", "Next: spelling rules and more new sounds.", "Sigue: reglas de ortografía y más sonidos nuevos."),
+ ],
+ 6: [
+  B(0, 26, "intro", "A vowel plus r makes a new sound. And a final e can make a vowel say its own name.",
+    "Una vocal más r hace un sonido nuevo. Y una e final puede hacer que la vocal diga su nombre."),
+  B(26, 60, "say", "ar, er, ir, or, ur. Repeat each word after him.", "ar, er, ir, or, ur. Repite cada palabra después de él.",
+    W((28.9, "star"), (35, "her"), (38.5, "fur"), (45.2, "bird"), (52, "fork"), (54.4, "surf")), "lesson"),
+  B(60, 105, "rule", "Magic e: vowel, consonant, e. The vowel says its name and the e stays silent, because it does not touch the vowel.",
+    "La e mágica: vocal, consonante, e. La vocal dice su nombre y la e queda muda, porque no toca la vocal."),
+  B(105, 160, "say", "Magic e words. Repeat each word.", "Palabras con e mágica. Repite cada palabra.",
+    W((123.5, "kite"), (140.2, "phone"), (144, "broke"), (152.2, "flute"), (159, "cube"))),
+  B(160, 185, "say", "Before the final e, c and g go soft.", "Antes de la e final, la c y la g son suaves.",
+    W((172.6, "face"), (183.4, "cage"))),
+  B(185, 201, "rule", "Rules are not perfect. love, give and have look like magic e words but do not follow it.",
+    "Las reglas no son perfectas. love, give y have parecen de e mágica pero no la siguen."),
+  B(201, 214, "intro", "Next: two vowels together that make a long vowel sound.", "Sigue: dos vocales juntas que hacen un sonido largo."),
+ ],
+ 7: [
+  B(0, 49, "intro", "Lessons 7 to 11: two vowels together. The first one speaks and the others stay silent. These lists are not complete, and you will meet exceptions.",
+    "Lecciones 7 a 11: dos vocales juntas. La primera habla y las otras callan. Las listas no están completas y hay excepciones."),
+  B(49, 87, "say", "ai and ay say long a. Repeat each word after him.", "ai y ay suenan a larga. Repite cada palabra después de él.",
+    W((58.5, "rain"), (67.2, "chain"), (74, "train"), (79, "day"), (83.8, "tray"))),
+  B(87, 100, "rule", "In the middle of a word it is spelled ai. At the end of a word it is spelled ay.",
+    "En medio de la palabra se escribe ai. Al final de la palabra se escribe ay."),
+  B(100, 123, "say", "ea and eigh can also say long a.", "ea y eigh también pueden sonar a larga.",
+    W((112.9, "steak"), (121, "eight")), "lesson"),
+  B(123, 145, "intro", "These letter pairs take time. Next: the long e sound.", "Estos pares de letras toman tiempo. Sigue: la e larga."),
+ ],
+ 9: [
+  B(0, 22, "intro", "Long i: the common spellings are ie and igh.", "La i larga: se escribe sobre todo ie e igh."),
+  B(22, 54, "say", "ie can say long i. Repeat each word after him.", "ie puede sonar i larga. Repite cada palabra después de él.",
+    W((49, "die"), (51.9, "tie"))),
+  B(54, 68, "say", "ie can also say long e.", "ie también puede sonar e larga.",
+    W((62, "field"), (64, "chief"))),
+  B(68, 84, "rule", "In the middle of a word, ie usually says ee. At the end of a word, it says long i.",
+    "En medio de la palabra, ie casi siempre suena i. Al final, suena ai."),
+  B(84, 101, "say", "After the letter c it turns into ei and says ee.", "Después de la c se vuelve ei y suena i.",
+    W((93, "ceiling"), (94.6, "receipt"), (97.5, "receive"))),
+  B(101, 124, "say", "igh says long i. Repeat each word.", "igh suena i larga. Repite cada palabra.",
+    W((110.2, "light"), (116.5, "night")), "lesson"),
+  B(124, 141, "intro", "Look for these letter pairs in what you read. Next: the long o sound.",
+    "Busca estos pares de letras en lo que leas. Sigue: la o larga."),
+ ],
+ 10: [
+  B(0, 30, "intro", "When o comes before another vowel it usually says long o: oa, oe, ow. You will meet exceptions.",
+    "Cuando la o va antes de otra vocal casi siempre suena o larga: oa, oe, ow. Hay excepciones."),
+  B(30, 76, "say", "oa and oe. Repeat each word after him.", "oa y oe. Repite cada palabra después de él.",
+    W((34, "boat"), (39.1, "coat"), (45.4, "goat"), (67, "toe"))),
+  B(76, 95, "say", "ow can say long o. Repeat each word.", "ow puede sonar o larga. Repite cada palabra.",
+    W((78, "crow"), (81.8, "snow"), (90.3, "window")), "lesson"),
+  B(95, 116, "say", "Some words end in oe but do not say long o.", "Algunas palabras terminan en oe pero no suenan o larga.",
+    W((108.8, "canoe"), (114, "shoe"))),
+  B(116, 141, "intro", "Lessons 11 and 12 show other ways to read o and ow. Next: the long u sound.",
+    "Las lecciones 11 y 12 muestran otras formas de leer o y ow. Sigue: la u larga."),
+ ],
+ 11: [
+  B(0, 32, "intro", "Long u sounds more like oo than like the name of the letter. It can be spelled ew, ue, ui and oo.",
+    "La u larga suena más como u que como el nombre de la letra. Se escribe ew, ue, ui y oo."),
+  B(32, 62, "say", "ew and ue. Repeat each word after him.", "ew y ue. Repite cada palabra después de él.",
+    W((51, "screw"), (55.4, "blew"), (60, "blue"))),
+  B(62, 82, "say", "ui. Repeat each word.", "ui. Repite cada palabra.",
+    W((65.4, "fruit"), (78.6, "suit"))),
+  B(82, 110, "say", "o and oo can make the same sound. Repeat each word.", "o y oo pueden hacer el mismo sonido. Repite cada palabra.",
+    W((93.9, "move"), (106.4, "zoo")), "lesson"),
+  B(110, 126, "intro", "One lesson left: a few more letter pairs and the sounds they make.",
+    "Queda una lección: unos pares de letras más y los sonidos que hacen."),
+ ],
+ 12: [
+  B(0, 28, "intro", "The last lesson: a few more common sounds. Some are hard to make, so take your time and listen again.",
+    "La última lección: unos sonidos comunes más. Algunos cuestan, así que tómate tu tiempo y escucha otra vez."),
+  B(28, 58, "say", "au and aw. Let your mouth hang open. Repeat each word after him.", "au y aw. Deja la boca bien abierta. Repite cada palabra después de él.",
+    W((50, "August"), (55.5, "saw"))),
+  B(58, 82, "say", "ou and ow. Repeat each word.", "ou y ow. Repite cada palabra.",
+    W((76, "cloud"), (79.5, "cow"))),
+  B(82, 111, "say", "oi and oy: two vowel sounds said quickly. Repeat each word.", "oi y oy: dos sonidos de vocal dichos rápido. Repite cada palabra.",
+    W((98.5, "boy"), (102.5, "coin"), (106.4, "toy")), "lesson"),
+  B(111, 146, "say", "ea can also say short e, as in bread and head.", "ea también puede sonar e corta, como en bread y head.",
+    W((142.4, "thread"))),
+  B(146, 180, "say", "oo can be short. Repeat each word.", "oo puede ser corta. Repite cada palabra.",
+    W((170, "book"), (177, "hook"))),
+  B(180, 210, "intro", "You have learned many sounds. Review them as you study and your pronunciation keeps improving.",
+    "Has aprendido muchos sonidos. Repásalos mientras estudias y tu pronunciación seguirá mejorando."),
+ ],
+}
+for _L in LESSONS:
+    if _L["n"] in BLOCKS: _L["blocks"] = BLOCKS[_L["n"]]
+    # lessons 2 and 8 keep their chapter cards and gain one coach pause mid-lesson
+    if _L["n"] == 2: _L["blocks"][1]["coach"] = "lesson"
+    if _L["n"] == 8: _L["blocks"][-2]["coach"] = "lesson"

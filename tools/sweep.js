@@ -3,6 +3,22 @@
    It runs in the background (the pane's JS tool times out at 45 s):
    start it, then poll `({done: __done, log: __log})` every ~20 s. */
 window.__log = []; window.__done = false;
+/* LAYOUT CHECK on every screen the sweep opens: the page wider than the window, something past
+   the right edge, or text squeezed into a thin column (one word per line). Run the sweep once at
+   phone size too (resize_window mobile, then load this file). */
+window.__layout = label => { const W = innerWidth, bad = [];
+  if (document.documentElement.scrollWidth > W + 1) bad.push('page wider than the screen (' + document.documentElement.scrollWidth + ')');
+  const phone = W <= 520;
+  for (const el of document.querySelectorAll('main *, header *')) { const r = el.getBoundingClientRect(); if (!r.width || !r.height) continue;
+    if (getComputedStyle(el).visibility === 'hidden') continue;
+    /* on a phone: a thumb needs 44px, and an input under 16px makes an iPhone zoom the page */
+    if (phone && (el.tagName === 'BUTTON' || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type !== 'range')) && !el.disabled && el.className !== 'kbhold') {
+      if (r.height < 43.5) bad.push('tap target under 44px: .' + el.className + ' ' + Math.round(r.height) + 'px "' + (el.textContent || '').slice(0, 14) + '"');
+      if (el.tagName !== 'BUTTON' && parseFloat(getComputedStyle(el).fontSize) < 16) bad.push('input under 16px (iPhone zooms): .' + el.className); }
+    const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ');
+    if (r.right > W + 1 && r.left < W) bad.push('past the right edge: ' + el.tagName + '.' + el.className);
+    if (own.length > 18 && r.width < 80 && r.height > 90) bad.push('squeezed text: ' + el.tagName + '.' + el.className + ' "' + own.slice(0, 24) + '"'); }
+  if (bad.length) window.__log.push('LAYOUT ' + label + ': ' + [...new Set(bad)].slice(0, 4).join(' | ')); };
 (async () => {
   const sleep = ms => new Promise(r => setTimeout(r, ms)), log = window.__log;
   const profiles = [{lang:'es', level:'reader', inds:['music','banking']}, {lang:'en', level:'reader', inds:['health']},
@@ -15,7 +31,7 @@ window.__log = []; window.__done = false;
       DAYS[today(new Date(t0))] = { n: 3, first: 1, graded: 3, mel: [], cov: 0.1, owned: 5 + d }; }
     P.practice = { pid: 'g1-0', grade: 1, target: 60, best: 50, missed: [] };
     const tag = pf.lang + '/' + pf.level; let n = 0;
-    const tryE = async (label, q) => { try { RUN = null; startRun(q); n++; await sleep(120); stopVoice();
+    const tryE = async (label, q) => { try { RUN = null; startRun(q); n++; await sleep(120); stopVoice(); __layout(tag + ' ' + label);
       if (!document.querySelector('.stage')) log.push('NO STAGE ' + tag + ' ' + label); } catch (e) { log.push('THROW ' + tag + ' ' + label + ': ' + e.message); } };
     try { buildSession(); n++; } catch (e) { log.push('THROW ' + tag + ' build: ' + e.message); }
     for (let g = 1; g <= 13; g++) { try { RUN = null; P.grade = 13; startLevel(g); n++; await sleep(30); stopVoice(); } catch (e) { log.push('THROW ' + tag + ' level ' + g + ': ' + e.message); } }
@@ -35,19 +51,26 @@ window.__log = []; window.__done = false;
       if (!document.querySelector('.stage')) log.push('NO STAGE ' + tag + ' fix'); } catch (e) { log.push('THROW ' + tag + ' fix: ' + e.message); }
     RUN = null; P.weekSeen = null;
     /* the Sounds of English lesson screen (DOM only, the video is never played here) and its after-video words */
+    /* every lesson: each card renders, example words light up, the coach pause finds words to say */
+    for (const L of CONTENT.sounds) { try { startSoundLesson(L.n); n++; await sleep(40); const seen = new Set();
+      for (let s = 0; s < L.duration; s += 0.25) { SOUND.onTime(s);   /* the player ticks every 0.25 s */ if (SOUND.cur && !seen.has(SOUND.cur)) { seen.add(SOUND.cur); __layout(tag + ' lesson ' + L.n + ' card ' + SOUND.cur.t); } }
+      if (seen.size !== L.blocks.length) log.push('LESSON ' + L.n + ' showed ' + seen.size + ' of ' + L.blocks.length + ' cards');
+      for (const b of L.blocks) if (b.coach && coachWords(b.coach, L).length < 3) log.push('LESSON ' + L.n + ' coach pause has too few words');
+      if (L.blocks.some(b => b.coach) && SOUND.coachFor == null) log.push('LESSON ' + L.n + ' coach pause never showed');
+      leaveSoundLesson(); } catch (e) { log.push('THROW ' + tag + ' lesson ' + L.n + ': ' + e.message); SOUND = null; } }
     try { startSoundLesson(1); n++; await sleep(150); if (!document.querySelector('.vbox')) log.push('NO VIDEO BOX ' + tag + ' sounds');
       leaveSoundLesson(); RUN = null; startRun([{ intro: 'soundwords', key: 1 }, { id: soundLessonWords(CONTENT.sounds[0])[0], mode: 'new' }]); n++; await sleep(120); stopVoice();
       if (!document.querySelector('.stage')) log.push('NO STAGE ' + tag + ' soundwords'); } catch (e) { log.push('THROW ' + tag + ' sounds: ' + e.message); }
     SOUND = null; RUN = null;
     /* the five practice challenges of every sound lesson open with five words; the wordmark leaves one for good */
-    for (const L of CONTENT.sounds) for (let k = 0; k < 5; k++) { try { startPractice(L.n, k); n++; await sleep(40); stopVoice();
+    for (const L of CONTENT.sounds) for (let k = 0; k < 5; k++) { try { startPractice(L.n, k); n++; await sleep(40); stopVoice(); __layout(tag + ' practice ' + L.n + '/' + k);
       if (!document.querySelector('.stage.practice') || PRAC.words.length < 5) log.push('BAD PRACTICE ' + tag + ' lesson ' + L.n + ' #' + (k + 1));
       leavePractice(); } catch (e) { log.push('THROW ' + tag + ' practice ' + L.n + '/' + k + ': ' + e.message); PRAC = null; } }
     try { startPractice(1, 4); await sleep(60); goHome(); await sleep(5600);
       if (PRAC || document.querySelector('.stage.practice')) log.push('PRACTICE CAME BACK after home ' + tag); } catch (e) { log.push('THROW ' + tag + ' practice home: ' + e.message); }
     /* video buttons tapped before the player is ready must not throw */
     try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400; s += 2) SOUND.onTime(s); leaveSoundLesson(); n++; } catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
-    for (const tab of ['today','words','progress']) { try { TAB = tab; RUN = null; render(); n++; } catch (e) { log.push('THROW ' + tag + ' tab ' + tab + ': ' + e.message); } }
+    for (const tab of ['today','words','progress']) { try { TAB = tab; RUN = null; render(); n++; __layout(tag + ' tab ' + tab); } catch (e) { log.push('THROW ' + tag + ' tab ' + tab + ': ' + e.message); } }
     const bad = document.body.textContent.includes('[object') || document.body.textContent.includes('undefined');
     log.push(tag + ' screens ' + n + (bad ? ' | STRAY TEXT ([object / undefined) on page' : ''));
   }
