@@ -102,6 +102,7 @@ function goHome() {
   if (typeof WARM !== 'undefined' && WARM) { WARM.over = true; WARM = null; }
   if (RUN) { if (RUN.reader) try { RUN.reader.stop(); } catch {} RUN = null; releaseMic(); }
   if (typeof EAR !== 'undefined') EAR.stop();
+  stopListening();
   document.body.classList.remove('running');
   if (P) TAB = 'today';
   window.scrollTo(0, 0); render();
@@ -813,14 +814,38 @@ const PHASES = {
       if (graded) return; graded = true;
       if (isSent) {
         const m = ctx.data.mel;
-        ctx.grade(m == null ? 2 : m >= 70 ? 3 : 2, m != null ? { mel: m } : {});
+        /* a phone has no melody score: there, every word heard is the good answer */
+        ctx.grade(m == null ? (ctx.data.share >= 0.8 ? 3 : 2) : m >= 70 ? 3 : 2, m != null ? { mel: m } : {});
         finishItem(host, my, 300);
       } else ctx.next();
     };
     const nextIsMain = () => { const nb = actions.lastChild; nb.classList.remove('ghost'); nb.classList.add('primary'); nb.setAttribute('data-primary', '1'); };
-    if (!micPossible() || MIC.denied) { res.append(h('p', { class: 'note' }, t(MIC.denied ? 'mic_denied' : 'no_mic'))); recBtn.remove(); nextIsMain(); }
+    const canRec = MOBILE ? !!SR && !MIC.denied && !MIC.srOff : micPossible() && !MIC.denied;
+    if (!canRec) { res.append(h('p', { class: 'note' }, t(MIC.denied || MIC.srOff ? 'mic_denied' : 'no_mic'))); recBtn.remove(); nextIsMain(); }
     let stopper = {}, recording = false;
+    /* on a phone: one tap, one short listen, the words heard. No recording next to it (two holds on a
+       phone's mic silence the recogniser), so no melody chart and no playback there. */
+    async function takePhone() {
+      if (recording) return;
+      recording = true; stopVoice();
+      recBtn.disabled = true; recBtn.textContent = t('g_say_now');
+      mount(res, h('p', { class: 'cue' }, t('your_turn')));
+      const r = await listenOnce(target, { maxMs: sentence ? 10000 : 5000 });
+      recording = false;
+      if (!alive(my)) return;
+      recBtn.disabled = false; recBtn.textContent = t('record');
+      if (r.error === 'not-allowed' || r.error === 'service-not-allowed' || r.error === 'nosr') { MIC.srOff = true; mount(res, h('p', { class: 'note' }, t('mic_denied'))); recBtn.remove(); return nextIsMain(); }
+      const alts = r.alts.length ? r.alts : r.heard ? [r.heard] : [];
+      if (!alts.length) { mount(res, h('p', { class: 'note' }, t('wu_say_again'))); return nextIsMain(); }
+      const match = heardMatch(target, alts);
+      ctx.data.share = Math.max(ctx.data.share || 0, match.share);
+      LOG.push({ t: Date.now(), kind: 'say', share: match.share, missed: norm(target).split(' ').filter((w, i) => !match.hits[i]) });
+      mount(res, h('div', { class: 'heard' }, norm(target).split(' ').map((w, i) => h('span', { class: match.hits[i] ? 'ok' : 'miss' }, w + ' '))));
+      recBtn.classList.remove('primary'); nextIsMain();
+      if (match.share === 1 && alive(my)) autoNext(host, () => alive(my) && done(), sentence ? 1600 : 1000);
+    }
     async function take() {
+      if (MOBILE) return takePhone();
       if (recording) return; // one take at a time
       recording = true;
       stopVoice();
@@ -875,7 +900,7 @@ const PHASES = {
     await playModel();
     /* once the microphone is allowed, the take starts right after the model; on an iPhone the
        mic only starts from a tap, so there the Record button stays the way in */
-    if (alive(my) && !IOS && (MIC.stream || MIC.warm) && !MIC.denied) take();
+    if (alive(my) && !MOBILE && (MIC.stream || MIC.warm) && !MIC.denied) take();
   },
 
   /* dictation from sound alone: the writing drill */
@@ -1608,6 +1633,20 @@ async function micTest() {
   let dead = false;
   const stop = () => { dead = true; clearInterval(iv); try { r && r.stop(); } catch {} if (stream) stream.getTracks().forEach(x => x.stop()); if (micTest.stop === stop) micTest.stop = null; };
   micTest.stop = stop;
+  if (MOBILE) {
+    /* a phone cannot show a level meter and recognise speech at once: test the part the app uses */
+    meter.style.display = 'none';
+    if (!SR) { verdict.textContent = t('mt_nosr'); return; }
+    let blocked = false;
+    r = new SR(); r.lang = 'en-US'; r.continuous = false; r.interimResults = true;
+    r.onresult = e => { words = [...e.results].map(x => x[0].transcript).join(' ').trim(); heardEl.textContent = words || '…'; };
+    r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { blocked = true; verdict.textContent = t('mt_denied'); } };
+    const judge = () => { if (dead) return; verdict.textContent = blocked ? t('mt_denied') : words ? t('mt_ok') : t('mt_nowords'); if (words) { MIC.denied = false; MIC.srOff = false; } stop(); };
+    r.onend = judge;
+    try { r.start(); } catch { verdict.textContent = t('mt_nowords'); return; }
+    setTimeout(judge, 9000);
+    return;
+  }
   if (!micPossible()) { verdict.textContent = t('mt_nosr'); return; }
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true } }); }
   catch (e) { verdict.textContent = t('mt_denied'); MIC.denied = true; return; }

@@ -8,6 +8,21 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-30 later: speaking on a phone (his word: "the speaking into the phone part didnt work smoothly")
+
+I could not hear his phone; these are the causes found by reading the code, all fixed:
+- Two holds on the mic at once (getUserMedia next to SpeechRecognition) silences recognition on phones.
+- The always-open ear heard the app's own voice through the speaker and marked the next word wrong.
+- "Tap, then say it" could do nothing when the ear was stale; the 7 s limit ran before the tap.
+- A refused restart mid-passage set `MIC.denied` and switched the mic off for the whole session.
+- Android repeats cumulative final results, so read-aloud counted words twice.
+Now `MOBILE` (core.js): `listenOnce(target)` = one tap, one short recognition, nothing else on the mic.
+Used by practice 4 "Say it" (two tries, then on), the session say step (`takePhone`: heard words, no
+melody chart or playback on a phone), the mic test (recognition only). `liveRead` shows "Tap to keep
+listening" when the phone pauses it and drops Android's repeats. "Check me" in the coach pause is
+laptop only. Tested with mock-sr under the pane's phone emulation (Android user agent). **A real phone
+and a real voice are still his to test: ask which screen and what it did if it is still rough.**
+
 ## 2026-11-30: the learning simulation (his ask: "run a simulation to make sure its efficient and you can learn from it")
 
 `tools/sim.js` now simulates a learner who FORGETS. Each word has a hidden stability s (days); recall after

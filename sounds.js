@@ -251,7 +251,8 @@ function soundLessonScreen() {
       h('div', { class: 'row' }, words.map(w => h('button', { class: 'linkish', translate: 'no', lang: 'en', onclick: () => say('en', w.en) }, w.en))),
       heard,
       h('div', { class: 'actions' }, btn(t('so_again'), () => { seek(b.t); coachEl.hidden = true; EAR.stop(); playVid(); }, 'ghost'), btn(t('so_hear'), hear, 'ghost'),
-        canSay() ? btn(t('so_check'), check, 'ghost') : null,
+        /* the always-open ear is a laptop thing; on a phone the pause is hear-and-repeat */
+        canSay() && !MOBILE ? btn(t('so_check'), check, 'ghost') : null,
         primary(t('so_continue'), () => { coachEl.hidden = true; EAR.stop(); playVid(); })));
     coachEl.hidden = false;
   }
@@ -362,7 +363,7 @@ function startPractice(n, k) {
   const words = practiceWords(L, PRACTICE_ITEMS, kind);
   PRAC = { L, k, kind, words, i: 0, right: 0, token: 0, over: false };
   document.body.classList.add('running');
-  if (kind === 'say') EAR.start();
+  if (kind === 'say' && !MOBILE) EAR.start();
   practiceItem();
 }
 function practiceShell(title) {
@@ -383,8 +384,10 @@ function practiceItem() {
     if (A.token !== my || A.over) return;
     A.token++; if (ok) A.right++;
     practiceGrade(it, ok, A.kind, typed);
-    say('en', it.en);
-    setTimeout(() => { if (PRAC !== A) return; A.i++; practiceItem(); }, ok ? 700 : 1500);
+    const go = () => { if (PRAC !== A) return; A.i++; practiceItem(); };
+    /* a say-it round waits for the app's own voice to finish before the next word starts listening */
+    if (A.kind === 'say') { const gap = wait(ok ? 700 : 1500); say('en', it.en).then(() => gap).then(() => wait(200)).then(go); }
+    else { say('en', it.en); setTimeout(go, ok ? 700 : 1500); }
   };
   const choice = (opts, correct, label = o => o) => h('div', { class: 'choices grid' }, opts.map(o => h('button', { class: 'choice', translate: 'no', lang: 'en', onclick: ev => {
     if (A.token !== my) return;
@@ -409,6 +412,27 @@ function practiceItem() {
     const inp = input(v => { if (!v.trim() || A.token !== my) return; const ok = isRight(v, it.en); if (!ok) host.insertBefore(letterDiff(it.en, v), inp); next(ok, v); });
     mount(host, hear(), inp, h('div', { class: 'actions' }, primary(t('check'), () => { holdKeyboard(); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })));
     say('en', it.en);
+  } else if (A.kind === 'say' && MOBILE) {
+    /* on a phone: one tap, one word. Nothing listens until the tap, so nothing times out or mishears
+       while the learner is still looking at the word; two tries, then it moves on. */
+    const host = practiceShell(t('pr_say_q'));
+    const status = h('p', { class: 'note' }, t('tap_say'));
+    let tries = 0, busy = false;
+    const talk = primary(t('tap_say'), async () => {
+      if (A.token !== my || busy) return;
+      busy = true; stopVoice(); talk.disabled = true; talk.textContent = t('g_say_now'); status.textContent = t('g_say_now');
+      const r = await listenOnce(it.en, { maxMs: 6000, onInterim: hd => { if (A.token === my && hd) status.textContent = t('heard', { w: hd }); } });
+      busy = false;
+      if (A.token !== my || A.over) return;
+      if (r.ok) { status.textContent = t('so_heard_ok'); return next(true); }
+      if (r.error === 'not-allowed' || r.error === 'service-not-allowed' || r.error === 'nosr') { MIC.srOff = true; A.kind = 'pick'; return practiceItem(); }
+      tries++;
+      status.textContent = r.heard ? t('heard', { w: r.heard }) : t('wu_say_again');
+      if (tries >= 2) return next(false);
+      talk.disabled = false; talk.textContent = t('tap_say');
+    });
+    mount(host, wordBlock(it, true, false), status, h('div', { class: 'actions' }, btn(t('slow'), () => { if (!busy) say('en', it.en, true); }, 'ghost'),
+      btn(t('skip'), () => { if (A.token !== my) return; stopListening(); next(false); }, 'ghost'), talk));
   } else if (A.kind === 'say') {
     const host = practiceShell(t('pr_say_q'));
     const status = h('p', { class: 'note' }, t('g_say_now'));
@@ -416,7 +440,7 @@ function practiceItem() {
       () => { if (A.token !== my) return; A.kind = 'pick'; practiceItem(); });
     setTimeout(() => { if (A.token !== my || A.over) return; ear.cancel(); status.textContent = t('g_say_miss'); next(false); }, 7000);
     /* a tap always (re)opens the mic: iPhone stops listening between words and only restarts from a tap */
-    const talk = primary(t('tap_say'), () => { if (A.token !== my) return; EAR.start(); status.textContent = t('g_say_now'); });
+    const talk = primary(t('tap_say'), () => { if (A.token !== my) return; EAR.stop(); EAR.start(); status.textContent = t('g_say_now'); });   // a full restart: a stale ear ignored the tap
     mount(host, wordBlock(it, true, false), status, h('div', { class: 'actions' }, btn(t('slow'), () => say('en', it.en, true), 'ghost'),
       btn(t('skip'), () => { if (A.token !== my) return; ear.cancel(); next(false); }, 'ghost'), IOS || !EAR.r ? talk : null));
   } else {
@@ -454,4 +478,4 @@ function practiceEnd() {
         : mastered ? (nextL ? primary(t('pr_watch_next', { m: nextL.n }), () => { PRAC = null; startSoundLesson(nextL.n); }) : null)
         : primary(t('pr_n', { k: passedNow + 1 }), () => startPractice(n, passedNow))));
 }
-function leavePractice() { if (PRAC) { PRAC.over = true; PRAC = null; } EAR.stop(); stopVoice(); document.body.classList.remove('running'); TAB = 'today'; render(); }
+function leavePractice() { if (PRAC) { PRAC.over = true; PRAC = null; } EAR.stop(); stopListening(); stopVoice(); document.body.classList.remove('running'); TAB = 'today'; render(); }

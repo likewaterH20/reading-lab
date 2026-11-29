@@ -200,6 +200,49 @@ const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let AC = null;
 const audioCtx = () => (AC = AC || new (window.AudioContext || window.webkitAudioContext)());
 const MIC = { stream: null, denied: false };
+/* A PHONE IS NOT A LAPTOP (11/30, his word: "the speaking into the phone part didnt work smoothly").
+   On a phone the microphone can only be held one way at a time, listening must start from a tap, the
+   system stops listening on its own after a pause, and the speaker sits next to the mic. So on a phone:
+     - speech goes through ONE short recognition per tap (listenOnce). No recording alongside it, no
+       always-open ear, nothing that needs two holds on the mic;
+     - the app never listens while its own voice is playing (it used to hear itself and mark the next word wrong);
+     - a pause the phone forces is a pause: a "tap to keep listening" button, never "the mic is off". */
+const MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const voicePlaying = () => !!(VOICE.el && !VOICE.el.paused && !VOICE.el.ended && VOICE.el.currentTime > 0);
+let LISTENING = null;
+const stopListening = () => { if (LISTENING) LISTENING.cancel(); };
+/** One tap, one utterance. Resolves { ok, heard, alts, error } when the target is heard, the speaker
+    stops, or maxMs passes. error: 'not-allowed' (blocked), 'silence' (nothing heard), 'nosr', 'start'. */
+function listenOnce(target, { maxMs = 6000, onInterim } = {}) {
+  stopListening();
+  return new Promise(res => {
+    if (!SR) return res({ ok: false, heard: '', alts: [], error: 'nosr' });
+    const want = norm(target).split(' ').filter(Boolean);
+    const matches = text => { const hw = norm(text).split(' ').filter(Boolean); return want.every(w => hw.some(x => x === w || (w.length > 3 && lev(x, w) <= 1))); };
+    let r, done = false, alts = [], heard = '', timer = null, me = null;
+    const finish = (ok, error) => {
+      if (done) return; done = true; clearTimeout(timer);
+      try { r.onresult = null; r.onend = null; r.onerror = null; r.stop(); } catch {}
+      if (LISTENING === me) LISTENING = null;
+      res({ ok, heard, alts, error: ok ? null : error || null });
+    };
+    try { r = new SR(); } catch { return res({ ok: false, heard: '', alts: [], error: 'start' }); }
+    r.lang = 'en-US'; r.continuous = false; r.interimResults = true; r.maxAlternatives = 3;
+    r.onresult = e => {
+      const last = e.results[e.results.length - 1]; alts = [];
+      for (let k = 0; k < last.length; k++) alts.push(last[k].transcript);
+      heard = norm([...e.results].map(x => x[0].transcript).join(' '));
+      if (onInterim) onInterim(heard);
+      if (alts.some(matches) || matches(heard)) return finish(true);
+      if (last.isFinal) finish(false);
+    };
+    r.onerror = ev => finish(false, ev.error === 'no-speech' ? 'silence' : ev.error);
+    r.onend = () => finish(false, heard ? null : 'silence');
+    timer = setTimeout(() => finish(false, heard ? null : 'silence'), maxMs);
+    me = LISTENING = { cancel: () => finish(false, 'cancel') };
+    try { r.start(); } catch { finish(false, 'start'); }
+  });
+}
 const micPossible = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 
 async function getMic() {
@@ -219,7 +262,8 @@ const EAR = {
   start() {
     if (!SR || this.want) return;
     this.want = true; this._open();
-    if (micPossible() && !MIC.denied && !MIC.stream) getMic().catch(() => {});
+    /* never a second hold on the mic on a phone: it silences the recogniser */
+    if (!MOBILE && micPossible() && !MIC.denied && !MIC.stream) getMic().catch(() => {});
   },
   _open() {
     const self = this; let r;
@@ -250,6 +294,7 @@ const EAR = {
     const my = ++this.ver;
     let vad = null;
     const c = this.cur = { from: this.seen, heard: '', onOff, onResult: res => {
+      if (voicePlaying()) return;   // the app's own voice through the speaker is not the learner
       let ok = false;
       for (let k = 0; k < res.length && !ok; k++) {
         const hw = norm(res[k].transcript).split(' ').filter(Boolean);
@@ -488,6 +533,13 @@ function contourChart(m, u) {
    keeps what was already heard. */
 function liveRead(para, onError) {
   const spans = [...para.querySelectorAll('.w')];
+  let heardOnce = false, paused = false, resumeBtn = null;
+  /* the phone stopped listening and will not start again without a tap: offer the tap, keep everything heard so far */
+  const pause = () => {
+    if (paused || stopped) return; paused = true;
+    resumeBtn = h('button', { class: 'btn primary resume', onclick: () => { paused = false; if (resumeBtn) { resumeBtn.remove(); resumeBtn = null; } try { recog.start(); } catch { pause(); } } }, t('rd_resume'));
+    para.after(resumeBtn);
+  };
   const want = spans.map(sp => norm(sp.textContent).split(' '));
   const hit = new Array(spans.length).fill(false);
   let kept = '', live = '', stopped = false, failed = false;
@@ -509,14 +561,31 @@ function liveRead(para, onError) {
   const recog = new SR();
   recog.lang = 'en-US'; recog.continuous = true; recog.interimResults = true; recog.maxAlternatives = 1;
   recog.onresult = e => {
-    let fin = '', inter = '';
-    for (let i = 0; i < e.results.length; i++) (e.results[i].isFinal ? (fin += e.results[i][0].transcript + ' ') : (inter += e.results[i][0].transcript + ' '));
+    heardOnce = true;
+    /* Android repeats itself: each new final result carries everything said so far ("the", "the cat",
+       "the cat sat"). Keep only the longest of such a run, or every word would be counted again. */
+    const finals = [];
+    let inter = '';
+    for (let i = 0; i < e.results.length; i++) {
+      const tx = e.results[i][0].transcript.trim();
+      if (!e.results[i].isFinal) { inter += tx + ' '; continue; }
+      const prev = finals[finals.length - 1];
+      if (prev != null && norm(tx).startsWith(norm(prev)) && norm(prev)) finals[finals.length - 1] = tx; else finals.push(tx);
+    }
+    const fin = finals.join(' ') + (finals.length ? ' ' : '');
     live = fin + inter; recog._fin = fin; align();
   };
-  recog.onerror = e => { if (['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(e.error)) { failed = true; stopped = true; if (onError) onError(e.error); } };
+  recog.onaudiostart = () => { heardOnce = true; };
+  recog.onerror = e => {
+    if (!['not-allowed', 'service-not-allowed', 'audio-capture', 'network'].includes(e.error)) return;
+    /* once it has listened, a refusal is the phone declining to restart by itself, not the person saying no */
+    if (heardOnce && e.error !== 'network') return pause();
+    failed = true; stopped = true; if (onError) onError(e.error);
+  };
   recog.onend = () => {
     kept += ' ' + (recog._fin || ''); live = ''; recog._fin = '';
-    if (!stopped) try { recog.start(); } catch {}
+    if (stopped || paused) return;
+    try { recog.start(); } catch { pause(); }
   };
   try { recog.start(); } catch { failed = true; if (onError) onError('start'); }
   return {
@@ -524,6 +593,7 @@ function liveRead(para, onError) {
     peek() { return { reached: hit.lastIndexOf(true) + 1, all: spans.length, failed }; },
     stop() {
       stopped = true; try { recog.stop(); } catch {}
+      if (resumeBtn) { resumeBtn.remove(); resumeBtn = null; }
       /* only words before the last one heard count as missed; the rest were not reached */
       const reached = hit.lastIndexOf(true) + 1;
       spans.forEach((sp, i) => { sp.classList.remove('here'); sp.classList.toggle('miss', i < reached && !hit[i]); });
