@@ -212,6 +212,7 @@ UI = {
  "vol_mute":    {"en": "Mute the video", "es": "Silenciar el video"},
  "vol_level":   {"en": "Video volume", "es": "Volumen del video"},
  "type_here":   {"en": "Tap here and type", "es": "Toca aquí y escribe"},
+ "so_trim":     {"en": "The video starts where the teaching starts. Tap 0:00 to hear the intro.", "es": "El video empieza donde empieza la enseñanza. Toca 0:00 para oír la introducción."},
  "rd_resume":   {"en": "Tap to keep listening", "es": "Toca para seguir escuchando"},
  "wu_say_again": {"en": "Did not catch it. Tap and say it again.", "es": "No se escuchó. Toca y dila otra vez."},
  "tap_say":     {"en": "Tap, then say it", "es": "Toca y dila"},

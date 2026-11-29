@@ -53,7 +53,7 @@ function soundsCard() {
       h('span', { class: watched ? 'past' : 'on' }, '1 ' + t('so_step_watch')),
       h('span', { class: watched ? 'on' : '' }, '2 ' + t('so_step_practice')), watched ? dots : null),
     h('div', { class: 'row between' },
-      h('span', { class: 'note' }, watched && !all ? t('pr_left', { k: PRACTICE_N - passed }) : Math.round(L.duration / 60 / rate) + ' min · ' + rate + '×'),
+      h('span', { class: 'note' }, watched && !all ? t('pr_left', { k: PRACTICE_N - passed }) : Math.max(1, Math.round((lessonEnd(L) - lessonStart(L)) / 60 / rate)) + ' min · ' + rate + '×'),
       all ? primary(t('so_rewatch', { n: L.n }), () => startSoundLesson(L.n))
         : watched ? h('span', { class: 'row' }, btn(t('so_watch_again'), () => startSoundLesson(L.n), 'ghost'), primary(t('pr_n', { k: passed + 1 }), () => startPractice(L.n, passed)))
         : primary(t('so_watch', { n: L.n }), () => startSoundLesson(L.n))),
@@ -120,6 +120,12 @@ function loadYT() {
   });
   return ytApi;
 }
+/* STRAIGHT TO THE TEACHING (his 11/30 word: "skip any video fluff and go into where we are learning right
+   away"). Every lesson opens on a talked intro and closes on a sign-off: about 10 of the course's 34 minutes.
+   A lesson now starts at its first teaching card and is finished when the sign-off would begin. The intro
+   is still in the "In this lesson" list for anyone who wants it. */
+function lessonStart(L) { const b = L.blocks || []; const f = b.find(x => x.kind !== 'intro'); return f ? f.t : 0; }
+function lessonEnd(L) { const b = L.blocks || [], last = b[b.length - 1]; return b.length > 1 && last.kind === 'intro' && b.some(x => x.kind !== 'intro') ? last.t : L.duration; }
 const fmtTime = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function startSoundLesson(n) {
   stopVoice();
@@ -131,6 +137,7 @@ function startSoundLesson(n) {
 function soundLessonScreen() {
   const S = SOUND, L = S.L, st = soundsState();
   const blocks = L.blocks || [];
+  const startAt = lessonStart(L), endAt = lessonEnd(L);
   const box = h('div', { class: 'vbox' });
   const host = h('div', { class: 'yt' });
   const poster = h('div', { class: 'poster', style: `background-image:url(https://i.ytimg.com/vi/${L.id}/hqdefault.jpg)` });
@@ -168,7 +175,8 @@ function soundLessonScreen() {
      and loop, the Spanish-speaker tip, and how to practise */
   const blockRows = h('div', { class: 'list blocklist' }, blocks.map(b => { const row = h('button', { class: 'wrow', onclick: () => { seek(b.t); playVid(); } },
     h('span', { class: 'd' }, fmtTime(b.t)), h('span', { class: 'g' }, P.lang === 'es' ? b.es : b.en)); row._block = b; return row; }));
-  const blocksCard = blocks.length ? h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, t('so_blocks')), blockRows) : null;
+  const blocksCard = blocks.length ? h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, t('so_blocks')),
+    startAt > 0 ? h('p', { class: 'note' }, t('so_trim')) : null, blockRows) : null;
   const tipsCard = h('div', { class: 'card' },
     L.tip ? [h('div', { class: 'eyebrow' }, t('so_tip')), h('p', { class: 'lead' }, P.lang === 'es' ? L.tip.es : L.tip.en)] : null,
     h('div', { class: 'eyebrow' }, t('so_how')),
@@ -209,7 +217,11 @@ function soundLessonScreen() {
     if (Math.floor(s) % 5 === 0) { st.pos[L.n] = Math.max(st.pos[L.n] || 0, s); save(); }
     if (S.loop && s >= S.loop.b && S.ready) S.yt.seekTo(S.loop.a, true);
     let cur = null; for (const b of blocks) { if (b.t <= s) cur = b; else break; }
-    if (cur !== S.cur) { S.cur = cur; renderLive(cur); for (const row of S.ui.blockRows.children) row.classList.toggle('now', row._block === cur); }
+    if (cur !== S.cur) {
+      const prev = S.cur; S.cur = cur; renderLive(cur); for (const row of S.ui.blockRows.children) row.classList.toggle('now', row._block === cur);
+      /* played through into the sign-off: the lesson is done, on to the practice */
+      if (cur && cur.t >= endAt && endAt < L.duration && prev === blocks[blocks.length - 2] && !S.loop) return finishSoundLesson();
+    }
     if (cur && cur.marks) litMark(cur, s);
     /* the coach: a "repeat after me" block just ended, so you say it before the lesson moves on */
     if (S.coach && cur && cur.coach && s >= cur.end - 0.4 && S.coachFor !== cur && !S.loop) { S.coachFor = cur; pauseVid(); showCoach(cur); }
@@ -267,7 +279,7 @@ function soundLessonScreen() {
     if (!SOUND || SOUND !== S) return;
     S.yt = new YT.Player(host, {
       videoId: L.id, host: 'https://www.youtube-nocookie.com',
-      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, cc_load_policy: 0, origin: location.origin },
+      playerVars: { rel: 0, modestbranding: 1, playsinline: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, cc_load_policy: 0, origin: location.origin, start: Math.floor(startAt) },
       events: {
         onReady: () => {
           S.ready = true;
@@ -277,7 +289,8 @@ function soundLessonScreen() {
           S.yt.setPlaybackRate(P.soundsRate || 1.25);
           S.yt.setVolume(P.soundsVol == null ? 100 : P.soundsVol);
           if (MUTED() || P.soundsMuted) S.yt.mute(); else S.yt.unMute();
-          const resume = st.pos[L.n]; if (resume > 10 && resume < L.duration - 15) seek(resume);
+          /* pick up where you stopped, or begin at the teaching */
+          const resume = st.pos[L.n]; if (resume > startAt + 10 && resume < endAt - 15) seek(resume); else onTime(startAt);   // the player itself was told to start there
         },
         onStateChange: e => {
           clearInterval(S.timer);

@@ -8,6 +8,15 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-30 night: lessons start at the teaching (his word: "skip any video fluff and go into where we are learning right away")
+
+`lessonStart(L)` / `lessonEnd(L)` in sounds.js: a lesson opens at its first card that is not kind
+`intro` (player `start` + the live card), and playing into the closing `intro` card calls
+`finishSoundLesson()`. Cuts about 10 of the course's 34 minutes (lesson 1: 6:09 -> 4:00). The home
+card's minutes use the trimmed length. The intro stays in "In this lesson" (tap 0:00). A saved
+position still resumes. So when authoring blocks: `intro` = talk that can be skipped, never teaching.
+Also: the run header's label now shrinks with an ellipsis (it overflowed under 320px).
+
 ## 2026-11-30 later: speaking on a phone (his word: "the speaking into the phone part didnt work smoothly")
 
 I could not hear his phone; these are the causes found by reading the code, all fixed:

@@ -277,7 +277,8 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .wrow.now .g { color: var(--text); }
 .arcade .choices.grid { grid-template-columns: 1fr 1fr; }
 .arcade .sentence { font-size: clamp(20px, 4.6vw, 24px); }
-.runbar .eyebrow { white-space: nowrap; }
+.runbar .eyebrow { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.runbar > button { flex: none; }
 .ghost { color: var(--muted); font-size: 14px; }
 .ghost.ahead { color: var(--accent); font-weight: 700; }
 .wtable { display: grid; grid-template-columns: 1fr auto auto; gap: 6px 18px; align-items: baseline; }

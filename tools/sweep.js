@@ -53,11 +53,16 @@ window.__layout = label => { const W = innerWidth, bad = [];
     /* the Sounds of English lesson screen (DOM only, the video is never played here) and its after-video words */
     /* every lesson: each card renders, example words light up, the coach pause finds words to say */
     for (const L of CONTENT.sounds) { try { startSoundLesson(L.n); n++; await sleep(40); const seen = new Set();
-      for (let s = 0; s < L.duration; s += 0.25) { SOUND.onTime(s);   /* the player ticks every 0.25 s */ if (SOUND.cur && !seen.has(SOUND.cur)) { seen.add(SOUND.cur); __layout(tag + ' lesson ' + L.n + ' card ' + SOUND.cur.t); } }
-      if (seen.size !== L.blocks.length) log.push('LESSON ' + L.n + ' showed ' + seen.size + ' of ' + L.blocks.length + ' cards');
+      let coached = false;
+      for (let s = 0; s < L.duration && SOUND; s += 0.25) { SOUND.onTime(s);   /* the player ticks every 0.25 s */ if (!SOUND) break; if (SOUND.coachFor) coached = true; if (SOUND.cur && !seen.has(SOUND.cur)) { seen.add(SOUND.cur); __layout(tag + ' lesson ' + L.n + ' card ' + SOUND.cur.t); } }
+      /* the sign-off card is never shown: reaching it finishes the lesson */
+      const expect = L.blocks.length - (lessonEnd(L) < L.duration ? 1 : 0);
+      if (seen.size !== expect) log.push('LESSON ' + L.n + ' showed ' + seen.size + ' of ' + expect + ' cards');
+      if (lessonEnd(L) < L.duration && SOUND) log.push('LESSON ' + L.n + ' did not finish at the sign-off');
+      if (lessonStart(L) <= 0 || lessonStart(L) >= lessonEnd(L)) log.push('LESSON ' + L.n + ' has a bad teaching window');
       for (const b of L.blocks) if (b.coach && coachWords(b.coach, L).length < 3) log.push('LESSON ' + L.n + ' coach pause has too few words');
-      if (L.blocks.some(b => b.coach) && SOUND.coachFor == null) log.push('LESSON ' + L.n + ' coach pause never showed');
-      leaveSoundLesson(); } catch (e) { log.push('THROW ' + tag + ' lesson ' + L.n + ': ' + e.message); SOUND = null; } }
+      if (L.blocks.some(b => b.coach) && !coached) log.push('LESSON ' + L.n + ' coach pause never showed');
+      if (SOUND) leaveSoundLesson(); } catch (e) { log.push('THROW ' + tag + ' lesson ' + L.n + ': ' + e.message); SOUND = null; } }
     try { startSoundLesson(1); n++; await sleep(150); if (!document.querySelector('.vbox')) log.push('NO VIDEO BOX ' + tag + ' sounds');
       leaveSoundLesson(); RUN = null; startRun([{ intro: 'soundwords', key: 1 }, { id: soundLessonWords(CONTENT.sounds[0])[0], mode: 'new' }]); n++; await sleep(120); stopVoice();
       if (!document.querySelector('.stage')) log.push('NO STAGE ' + tag + ' soundwords'); } catch (e) { log.push('THROW ' + tag + ' sounds: ' + e.message); }
@@ -69,7 +74,7 @@ window.__layout = label => { const W = innerWidth, bad = [];
     try { startPractice(1, 4); await sleep(60); goHome(); await sleep(5600);
       if (PRAC || document.querySelector('.stage.practice')) log.push('PRACTICE CAME BACK after home ' + tag); } catch (e) { log.push('THROW ' + tag + ' practice home: ' + e.message); }
     /* video buttons tapped before the player is ready must not throw */
-    try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400; s += 2) SOUND.onTime(s); leaveSoundLesson(); n++; } catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
+    try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400 && SOUND; s += 2) SOUND.onTime(s); if (SOUND) leaveSoundLesson(); n++; }   /* reaching the sign-off closes the lesson by itself */ catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
     /* the warm-up: intro, the timed read, the result with a word marked, and it is not offered twice in a day */
     try { RUN = null; LOG = LOG.filter(x => x.kind !== 'warmup'); P.warm = null;
       if (!warmDue()) log.push('WARM-UP not due on a fresh day ' + tag);
