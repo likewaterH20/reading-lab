@@ -33,15 +33,33 @@ function s(tag, attrs, ...kids) {
 function mount(el, ...kids) { el.replaceChildren(); add(el, kids); return el; }
 
 /* ============================ STORAGE ============================ */
+/* PEOPLE (his 11/29 word: "someone with the link can make their own profile and track their own work").
+   Everything a learner does is stored on this device under their own profile. The first person keeps the
+   original keys (rl5.*), so nobody who already uses the app loses anything; each person added later gets
+   their own (rl5u.<id>.*). No account and no password: the profile lives in this browser. */
+const WHO = (() => { try { return localStorage.getItem('rl.who') || ''; } catch { return ''; } })();
+const pfxOf = id => id ? 'rl5u.' + id + '.' : 'rl5.';
+const PFX = pfxOf(WHO);
 const store = {
   get(k, def) {
-    try { const v = localStorage.getItem('rl5.' + k); return v == null ? def : JSON.parse(v); }
+    try { const v = localStorage.getItem(PFX + k); return v == null ? def : JSON.parse(v); }
     catch { return def; }
   },
-  set(k, v) { try { localStorage.setItem('rl5.' + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { localStorage.setItem(PFX + k, JSON.stringify(v)); } catch {} },
   wipe() {
-    try { Object.keys(localStorage).filter(k => k.startsWith('rl5.')).forEach(k => localStorage.removeItem(k)); } catch {}
+    try { Object.keys(localStorage).filter(k => k.startsWith(PFX)).forEach(k => localStorage.removeItem(k)); } catch {}
   }
+};
+const PEOPLE = {
+  ids() { try { const a = JSON.parse(localStorage.getItem('rl.people') || '[]'); return ['', ...a.filter(x => typeof x === 'string' && /^[a-z0-9]{4,12}$/.test(x))]; } catch { return ['']; } },
+  /* the name each person gave, read from their own saved profile */
+  list() { return this.ids().map((id, i) => { let name = null, started = false; try { const p = JSON.parse(localStorage.getItem(pfxOf(id) + 'profile') || 'null'); started = !!p; name = p && p.name; } catch {} return { id, name, started, n: i + 1, me: id === WHO }; }); },
+  go(id) { try { if (id) localStorage.setItem('rl.who', id); else localStorage.removeItem('rl.who'); } catch {} location.href = location.pathname; },
+  add() {
+    const id = Array.from(crypto.getRandomValues(new Uint8Array(4)), b => (b % 36).toString(36)).join('') + Date.now().toString(36).slice(-3);
+    try { localStorage.setItem('rl.people', JSON.stringify([...this.ids().slice(1), id])); } catch {}
+    this.go(id);
+  },
 };
 
 /* ============================ CONTENT ============================ */

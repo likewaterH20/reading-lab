@@ -232,6 +232,10 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .letters span { width: 40px; height: 44px; display: grid; place-items: center; border-radius: var(--r); background: var(--panel-2); font: 700 22px/1 var(--read); color: var(--muted); transition: background .15s, color .15s; }
 .letters span.lit { background: var(--accent); color: var(--accent-ink); }
 .letters span.past { color: var(--text); }
+/* where you need help: one block per area, with its number and a button */
+.card.help .need { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+.card.help .need + .need { border-top: 1px solid var(--line); padding-top: 14px; }
+.card.help .need .actions { justify-content: flex-start; }
 /* a lesson's example words light up the same way the alphabet does */
 .letters.words span { width: auto; padding: 0 14px; font-size: 20px; }
 .coachbox { border-left: 3px solid var(--accent); padding-left: 14px; display: flex; flex-direction: column; gap: 10px; }

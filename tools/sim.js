@@ -171,6 +171,9 @@ window.__simDone = false; window.__simReport = null;
   render(); await sleep(30);
   const clickText = rx => { const b = btnBy(rx); if (b) b.click(); return !!b; };
   clickText(S.lang === 'es' ? /^Español$/ : /^English/); await sleep(30);
+  /* everyone gives a first name now */
+  const nameBox = $('main input.answer'); if (nameBox) { nameBox.value = 'Mateo'; $('main [data-primary]').click(); await sleep(30); }
+  else issue(0, 'no name step in onboarding', text());
   clickText(/^(Sí|Yes)/); await sleep(30);
   /* onboarding is language, can you read, placement (10/20); job words are picked in Profile, so they are set after it */
   const placeLog = [];

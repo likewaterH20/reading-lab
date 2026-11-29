@@ -8,6 +8,20 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-29 later: own profile + "where you need help" (his words: "someone with the link can make their own profile and track their own work and the app is smart enough to know where the learner needs more help in and what areas")
+
+- **Everyone gives a first name** in onboarding (language, name, can you read, placement). Saved on the
+  device: no account, no password (`nm_own`). A coach link shows the sharing note instead.
+- **People on one device**: `PEOPLE` in core.js. The first person keeps the old `rl5.*` keys; each added
+  person gets `rl5u.<id>.*` (`rl.who` = active id, `rl.people` = ids). Profile panel: Name, "Who is
+  learning here" chips, "+ Add a person". Switching reloads the page. **Test under your own person**
+  (`localStorage.rl.who = 'zztest'`) so the sweep's `store.wipe()` never touches what he made.
+- **Progress** opens with "Where you need help" (`needs()`, `helpCard()`, `startFocus()` in app.js): the
+  two weakest areas out of six skills plus any sound lesson under 80%, each with its percent, what the app
+  does about it and a "Practise this" button; then the strongest area in one line.
+- NOT built: accounts that follow you to another phone. Progress lives in one browser. That needs the
+  Cloudflare worker to store learner data and a sign-in; ask him before building it.
+
 ## 2026-11-29: depth pass + mobile (his words: "build it", "this also has to be MOBILE friendly and work perfectly on mobile")
 
 - **Lesson cards**: lessons 3-7 and 9-12 follow the video like lesson 1 (4 to 8 cards, example words that

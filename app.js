@@ -170,17 +170,18 @@ function onboarding() {
     return screen(h('div', { class: 'eyebrow' }, 'Reading Lab'),
       h('h1', null, 'What language do you speak?'), h('p', { class: 'sub' }, '¿Qué idioma hablas?'),
       h('div', { class: 'choices' },
-        choose('Español', null, () => { OB.lang = 'es'; go(COACH() ? 'name' : 'read'); }),
-        choose('English / other', null, () => { OB.lang = 'en'; go(COACH() ? 'name' : 'read'); })));
+        choose('Español', null, () => { OB.lang = 'es'; go('name'); }),
+        choose('English / other', null, () => { OB.lang = 'en'; go('name'); })));
   }
   /* strings follow the chosen language from here on */
   P = null; const tl = id => (UI[id][OB.lang] || UI[id].en);
-  /* opened from a coach link: a name, and plain words that the coach sees the progress */
+  /* everyone makes their own profile: a first name, saved on this device. From a coach link the
+     note says, in plain words, that the coach sees the progress. */
   if (OB.step === 'name') {
-    const inp = h('input', { class: 'answer', type: 'text', autocomplete: 'given-name', maxlength: 40, placeholder: tl('nm_ph'), 'data-enter': '1' });
+    const inp = h('input', { class: 'answer', type: 'text', autocomplete: 'given-name', maxlength: 40, placeholder: tl('nm_ph'), 'data-enter': '1', value: OB.name || '' });
     const goOn = () => { const v = inp.value.trim(); if (!v) return inp.focus(); OB.name = v; go('read'); };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); goOn(); } });
-    screen(h('h1', null, tl('nm_q')), inp, h('p', { class: 'note' }, tl('nm_share')), h('div', { class: 'actions' }, primary(tl('next'), goOn)));
+    screen(h('h1', null, tl('nm_q')), inp, h('p', { class: 'note' }, tl(COACH() ? 'nm_share' : 'nm_own')), h('div', { class: 'actions' }, primary(tl('next'), goOn)));
     return inp.focus();
   }
   if (OB.step === 'read') {
@@ -239,6 +240,7 @@ function joinCoach() {
 }
 function finishOnboarding() {
   P = { lang: OB.lang, level: OB.level, inds: OB.inds, when: OB.when, created: Date.now(), grade: OB.startGrade || 1, placed: OB.startGrade || 1, passed: {} };
+  if (OB.name) P.name = OB.name;
   if (COACH() && OB.name) enrol(OB.name);
   OB = null; TAB = 'today'; snapshot(); save(); render(); syncNow(true);
   /* his 10/14 word: "we have to start there". Everyone begins with lesson 1 of the Sounds of English. */
@@ -1398,8 +1400,10 @@ function progressScreen() {
   const line = reads.length > 1
     ? [h('div', { class: 'eyebrow' }, t('p_speed')), lineChart(reads.map(x => x.speed || x.wpm), v => Math.round(v) + ' ' + t(oralMode ? 'rd_wcpm' : 'rd_wpm'))]
     : owns.length > 1 ? [h('div', { class: 'eyebrow' }, t('owned')), lineChart(owns, v => String(Math.round(v)))] : null;
-  const sentence = perDay > 0 ? t('p_forecast', { n: Math.round(perDay * 30) }) : writes.length >= 10 && acc(lastHalf) > acc(firstHalf) ? t('p_write') + ': ' + acc(firstHalf) + '% → ' + acc(lastHalf) + '%' : t('p_sessions_n', { n: keys.length });
+  const sentence = perDay > 0 ? t('p_forecast', { n: Math.round(perDay * 30) }) : writes.length >= 10 && acc(lastHalf) > acc(firstHalf) ? t('p_write') + ': ' + acc(firstHalf) + '% → ' + acc(lastHalf) + '%' : t(keys.length === 1 ? 'p_sessions_1' : 'p_sessions_n', { n: keys.length });
   screen(
+    P.name ? h('div', { class: 'eyebrow' }, t('p_of', { n: P.name })) : null,
+    helpCard(),
     h('div', { class: 'card' },
       h('div', { class: 'hero' },
         h('div', { class: 'stat big' }, h('b', null, P.grade + ' / ' + NLEV), h('span', null, t('p_grade'))),
@@ -1407,6 +1411,57 @@ function progressScreen() {
         h('div', { class: 'stat big' }, h('b', null, String(ownedIds().length)), h('span', null, t('owned')))),
       line,
       h('p', { class: 'note' }, sentence)));
+}
+/* WHERE YOU NEED HELP (his 11/29 word: "the app is smart enough to know where the learner needs more help
+   in and what areas"). The coach already scores six skills from everything the learner does and steers the
+   daily practice; this card says it out loud: the one or two weakest areas, each with its number, what the
+   app is doing about it, and a button that practises exactly that. Sound lessons count too: a lesson whose
+   practice answers come out under 80% is an area. */
+function needs() {
+  const { s } = skills(Date.now() - 30 * 864e5), out = [];
+  const sp = {};
+  for (const x of LOG) if (x.kind === 'soundpractice' && x.of) { const r = sp[x.n] = sp[x.n] || { right: 0, of: 0 }; r.right += x.right; r.of += x.of; }
+  const weakL = Object.entries(sp).map(([n, r]) => ({ n: +n, v: r.right / r.of, of: r.of })).filter(x => x.of >= 10 && x.v < 0.8).sort((a, b) => a.v - b.v)[0];
+  if (weakL) out.push({ kind: 'sound', v: weakL.v, n: weakL.n });
+  for (const [name, x] of Object.entries(s)) if (x.v != null && x.v < 0.85) out.push({ kind: name, v: x.v });
+  const strong = Object.entries(s).filter(([, x]) => x.v != null && x.v >= 0.85).sort((a, b) => b[1].v - a[1].v)[0];
+  const seen = Object.values(s).some(x => x.v != null) || Object.keys(sp).length > 0;
+  return { weak: out.sort((a, b) => a.v - b.v).slice(0, 2), strong: strong ? { kind: strong[0], v: strong[1].v } : null, seen };
+}
+function startFocus(nd) {
+  const now = Date.now(), byWeak = (a, b) => FSRS.retrievability(CARDS[a], now) - FSRS.retrievability(CARDS[b], now);
+  const mine = pass => Object.keys(CARDS).filter(id => ITEMS[id] && pass(ITEMS[id])).sort(byWeak);
+  const review = ids => startRun(decorate(ids.map(id => ({ id, mode: 'review', focus: true }))));
+  if (nd.kind === 'sound') return startPractice(nd.n, Math.floor(Math.random() * PRACTICE_N));
+  if (nd.kind === 'spelling') {
+    /* the words this learner actually misspelled, newest first; then other words with the same pattern */
+    const pat = topPattern();
+    const missed = [...new Set(LOG.filter(x => x.w && x.g < 3 && ITEMS[x.id] && x.t > now - 30 * 864e5 && (!pat || (x.pat || []).includes(pat) || patternOf(ITEMS[x.id].en, pat))).reverse().map(x => x.id))];
+    const ids = [...new Set([...missed, ...mine(it => it.kind === 'word' && (!pat || patternOf(it.en, pat)))])].slice(0, 5);
+    if (ids.length >= 2) return startFix({ pat, n: ids.length, ids });
+  }
+  if (nd.kind === 'pronunciation') { const ids = topStumbles(5).map(it => it.id); if (ids.length >= 2) return startFix({ pat: null, n: ids.length, ids }); }
+  if (nd.kind === 'speed' && canRead()) return startRun([P.practice ? { practice: true } : { dread: true }]);
+  if (nd.kind === 'comprehension' && canRead()) return startRun([{ read: P.grade }]);
+  if (nd.kind === 'meaning') { const ids = mine(it => ['trap', 'fact'].includes(it.kind)).slice(0, 5); if (ids.length) return review(ids); }
+  if (nd.kind === 'melody') { const ids = mine(it => it.kind === 'sent').slice(0, 3); if (ids.length) return review(ids); }
+  const q = buildSession(); if (q.length) startRun(q);
+}
+function helpCard() {
+  const nd = needs();
+  const area = x => x.kind === 'sound' ? t('ar_sound', { n: x.n }) : t('ar_' + x.kind);
+  const what = x => x.kind === 'sound' ? (() => { const L = CONTENT.sounds.find(l => l.n === x.n); return P.lang === 'es' ? L.es : L.title; })()
+    : x.kind === 'spelling' && topPattern() ? t('fx_spelling_' + topPattern()) : t('fx_' + x.kind);
+  return h('div', { class: 'card help' },
+    h('div', { class: 'eyebrow' }, t('p_help')),
+    !nd.seen ? h('p', { class: 'note' }, t('p_help_empty'))
+      : !nd.weak.length ? h('p', { class: 'lead' }, t('p_help_none'))
+      : nd.weak.map(x => h('div', { class: 'need' },
+          h('div', { class: 'row between' }, h('b', null, area(x)), h('span', { class: 'note' }, Math.round(x.v * 100) + '%')),
+          h('div', { class: 'lbar' }, h('i', { style: `width:${Math.round(x.v * 100)}%` })),
+          h('p', { class: 'note' }, what(x)),
+          h('div', { class: 'actions' }, btn(t('p_help_go'), () => startFocus(x), 'ghost')))),
+    nd.strong ? h('p', { class: 'note focus' }, t('p_strong', { a: area(nd.strong), p: Math.round(nd.strong.v * 100) })) : null);
 }
 /* reading level and speed, one point per reading test */
 function readingCard() {
@@ -1524,6 +1579,14 @@ function openProfile() {
   const dlg = h('div', { class: 'overlay', onclick: e => { if (e.target === dlg) close(); } },
     h('div', { class: 'panel' },
       h('div', { class: 'row between' }, h('h2', null, t('profile')), btn(t('close_x'), close, 'ghost small')),
+      h('div', { class: 'eyebrow' }, t('pf_name')),
+      (() => { const inp = h('input', { class: 'answer', type: 'text', autocomplete: 'given-name', maxlength: 40, placeholder: t('nm_ph'), value: P.name || '', 'data-enter': '1' });
+        const keep = () => { const v = inp.value.trim(); if (v !== (P.name || '')) { P.name = v || undefined; save(); if (P.coach) syncNow(true); } };
+        inp.addEventListener('change', keep); inp.addEventListener('blur', keep); return inp; })(),
+      /* more than one person on this phone or computer: each has their own progress */
+      h('div', { class: 'eyebrow' }, t('pf_people')),
+      h('div', { class: 'row' }, PEOPLE.list().filter(x => x.started || x.me).map(x => h('button', { class: 'chip' + (x.me ? ' on' : ''), onclick: () => { if (!x.me) { save(); PEOPLE.go(x.id); } } }, x.name || t('pf_person', { n: x.n }))),
+        h('button', { class: 'chip', onclick: () => { save(); PEOPLE.add(); } }, '+ ' + t('pf_add'))),
       h('div', { class: 'eyebrow' }, t('pf_lang')),
       h('div', { class: 'row' }, opt('Español', P.lang === 'es', () => P.lang = 'es'), opt('English', P.lang === 'en', () => P.lang = 'en')),
       h('div', { class: 'eyebrow' }, t('pf_level')),
