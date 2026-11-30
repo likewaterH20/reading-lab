@@ -420,26 +420,37 @@ function warmCard() {
 }
 function skipWarm() { warmState().skip = today(); save(); leaveWarm(); }
 function leaveWarm() { if (WARM) { WARM.over = true; WARM = null; } stopVoice(); document.body.classList.remove('running'); TAB = 'today'; window.scrollTo(0, 0); render(); }
-function startWarm() {
+/* 11/30, his word: "the warm up common words can be inside the learning levels not separated". It is now
+   the first step of the day's level practice (buildSession puts { warm: true } first, once a day), so it
+   runs inside the session's stage: startWarm({ host, done }). Called with nothing it still opens on its own. */
+function startWarm(inRun) {
   stopVoice();
   const reads = canRead();
   const W = WARM = { words: warmWords(), reads, t0: 0, over: false, marked: new Set(), entry: null };
-  document.body.classList.add('running');
-  const host = h('div', { class: 'stage' });
-  mount(APP(), h('section', { class: 'screen run' },
-    h('div', { class: 'runbar' }, h('span', { class: 'eyebrow' }, t('wu_title')), h('span', { style: 'flex:1' }),
-      h('button', { class: 'ghost small', onclick: () => leaveWarm() }, t('close_x'))),
-    host));
+  let host;
+  if (inRun) host = inRun.host;
+  else {
+    document.body.classList.add('running');
+    host = h('div', { class: 'stage' });
+    mount(APP(), h('section', { class: 'screen run' },
+      h('div', { class: 'runbar' }, h('span', { class: 'eyebrow' }, t('wu_title')), h('span', { style: 'flex:1' }),
+        h('button', { class: 'ghost small', onclick: () => leaveWarm() }, t('close_x'))),
+      host));
+  }
   window.scrollTo(0, 0);
   const alive = () => WARM === W && !W.over;
+  /* finished or skipped: inside the practice the session simply moves on to the next step */
+  const end = () => { if (!inRun) return leaveWarm(); if (WARM === W) { W.over = true; WARM = null; } stopVoice(); inRun.done(); };
+  const skip = () => { warmState().skip = today(); save(); end(); };
   const grid = (onTap) => h('div', { class: 'warm', translate: 'no', lang: 'en' }, W.words.map(it => {
     const b = h('button', { class: 'ww' }, it.en); b._it = it; if (onTap) b.onclick = () => onTap(it, b); return b; }));
 
   /* ---- step 1: what this is, and Start (the clock only runs once the words are on screen) ---- */
-  mount(host, h('h2', null, t('wu_n', { n: W.words.length })),
+  mount(host, inRun ? h('div', { class: 'eyebrow' }, t('wu_title')) : null,
+    h('h2', null, t('wu_n', { n: W.words.length })),
     h('p', { class: 'lead' }, t(reads ? 'wu_how' : 'wu_how_listen')),
     W.reads && warmState().best ? h('p', { class: 'note' }, t('wu_best', { w: warmState().best })) : null,
-    h('div', { class: 'actions' }, btn(t('wu_skip'), () => skipWarm(), 'ghost'), primary(t('start'), () => reads ? read() : listen())));
+    h('div', { class: 'actions' }, btn(t('wu_skip'), skip, 'ghost'), primary(t('start'), () => reads ? read() : listen())));
   if (!reads) say(P.lang, t('wu_how_listen'));
 
   /* ---- readers: the timed read ---- */
@@ -479,7 +490,7 @@ function startWarm() {
       past.length > 1 ? lineChart(past.slice(-14), v => String(Math.round(v))) : null,
       h('p', { class: 'note focus' }, t('wu_mark')),
       grid(tap), count,
-      h('div', { class: 'actions' }, primary(t('next'), () => leaveWarm())));
+      h('div', { class: 'actions' }, primary(t('next'), () => end())));
     window.scrollTo(0, 0);
   }
 
@@ -489,7 +500,7 @@ function startWarm() {
     const g = grid((it) => { if (alive()) say('en', it.en); });
     const nextBtn = primary(t('next'), () => finish());
     let finished = false;
-    const finish = () => { if (finished || !alive()) return; finished = true; LOG.push({ t: Date.now(), kind: 'warmup', mode: 'listen', n: W.words.length }); snapshot(); save(); leaveWarm(); };
+    const finish = () => { if (finished || !alive()) return; finished = true; LOG.push({ t: Date.now(), kind: 'warmup', mode: 'listen', n: W.words.length }); snapshot(); save(); end(); };
     mount(host, h('p', { class: 'note' }, t('wu_how_listen')), g, h('div', { class: 'actions' }, nextBtn));
     window.scrollTo(0, 0);
     for (const b of g.children) {

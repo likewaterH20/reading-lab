@@ -8,6 +8,13 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-30 late: the warm-up is inside the level practice (his word: "the warm up common words can be inside the learning levels not separated")
+
+`buildSession()` puts `{ warm: true }` first once a day (`warmDue()`); `runScreen` runs it inside the
+session stage with `startWarm({ host, done })`; Skip and Next move on to the next step. The home card,
+the auto-open on the first visit and `?nowarm` are gone; the level card's plan line now starts with
+"Warm-up". Older levels replayed from the level card do not include it.
+
 ## 2026-11-30 night: lessons start at the teaching (his word: "skip any video fluff and go into where we are learning right away")
 
 `lessonStart(L)` / `lessonEnd(L)` in sounds.js: a lesson opens at its first card that is not kind

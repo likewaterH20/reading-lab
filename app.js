@@ -434,6 +434,8 @@ function buildSession() {
   const taken = new Set(q.map(e => e.id));
   coachFocus(taken).forEach((e, k) => q.splice(Math.min(q.length, 1 + k * 3), 0, e));
   if (P.practice && canRead() && !LOG.some(x => x.kind === 'practice' && today(new Date(x.t)) === today())) q.unshift({ practice: true });
+  /* the day's warm-up opens the level practice: common words first, then the level's own work */
+  if (warmDue()) q.unshift({ warm: true });
   /* the reading test at your grade sits before the last, easiest review.
      Speed practice replaces it, but never for more than two days in a row:
      a learner below the speed target still gets a real test every third day. */
@@ -447,7 +449,7 @@ function buildSession() {
 function decorate(q) {
   const out = [], shown = new Set();
   for (const e of q) {
-    if (e.read || e.practice) { out.push(e); continue; }
+    if (e.read || e.practice || e.warm) { out.push(e); continue; }
     const it = ITEMS[e.id];
     if (e.mode === 'new') {
       if (it.kind === 'cog' && !SEEN['rule:' + it.rule] && !shown.has('rule:' + it.rule)) { out.push({ intro: 'rule', key: it.rule }); shown.add('rule:' + it.rule); }
@@ -491,11 +493,9 @@ function todayScreen() {
      playing your level IS the session (reviews + this level's words + the
      reading test). Then the arcade. Numbers live in Progress. */
   const plan = nothing ? t('done_today', { w: whenNext() })
-    : [t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
+    : [warmDue() ? t('wu_title') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
   screen(
     weekCard,
-    /* the day's warm-up, until it is done or skipped (11/29) */
-    warmCard(),
     /* the Sounds of English video course comes first; the arcade was removed at his word (10/15) */
     soundsCard(),
     /* while the sounds course runs, it is the main event; the level session is the quieter second card */
@@ -566,6 +566,7 @@ function startRun(q) {
 }
 function endRun() {
   const r = RUN; RUN = null;
+  if (typeof WARM !== 'undefined' && WARM) { WARM.over = true; WARM = null; }
   /* home goes back to your own level: after a level opened, the card stayed on the old one and offered a replay, with today's practice and the daily read gone until a reload */
   LVIEW = null;
   /* leaving a session must never leave the microphone listening */
@@ -599,6 +600,7 @@ function runScreen() {
       h('button', { class: 'ghost small', onclick: () => { stopVoice(); endRun(); } }, t('close_x'))),
     host));
   if (e.intro) return introCard(host, e);
+  if (e.warm) return startWarm({ host, done: () => { if (RUN && RUN.q[RUN.i] === e) nextEntry(); } });
   if (e.read) return readFlow(host, e.read);
   if (e.practice) return practiceFlow(host, e);
   if (e.dread) return dailyReadFlow(host);
@@ -1713,5 +1715,5 @@ if (P) {
   P.inds = (P.inds || []).filter(id => CONTENT.industries.some(x => x.id === id));
   setTimeout(() => syncNow(false), 2000);
 }
-/* the first visit of the day opens on the warm-up (his 11/29 word); it can be skipped, and ?nowarm=1 keeps tests on home */
-voiceReady.then(() => { render(); if (P && !RUN && !Q.has('nowarm') && !(COACH() && !P.coach && P.coachAsked !== COACH()) && warmDue() && LOG.length) startWarm(); });
+/* the warm-up no longer opens by itself: it is the first step of the level practice (11/30) */
+voiceReady.then(render);

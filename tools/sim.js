@@ -75,7 +75,7 @@ window.__simDone = false; window.__simReport = null;
   let DAYT = {}; const spend = (cat, secs) => { DAYT[cat] = (DAYT[cat] || 0) + secs; };
   const daySecs = () => Object.values(DAYT).reduce((a, b) => a + b, 0);
   const overBudget = () => !!S.budget && daySecs() >= S.budget * 60;
-  const COST = [[/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
+  const COST = [[/^warm/, 0], [/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
   const weakHits = [];   // every spelling answer on a double-letter word: [day, right]
 
   /* ---- Mateo's head ---- */
@@ -110,6 +110,15 @@ window.__simDone = false; window.__simReport = null;
     const e = RUN && RUN.q[RUN.i];
     const it = e && e.id ? ITEMS[e.id] : null;
     const inp = $('input.answer'), area = $('textarea.answer'), tiles = $$('.tile:not(:disabled)'), choices = $$('.choice');
+    /* the warm-up opens the level practice (11/30): read the common words at his pace, mark the shaky ones */
+    if (e && e.warm && WARM && !WARM.over) {
+      if (!WARM.reads) { if (!WARM._sim) { WARM._sim = 1; for (const w of WARM.words) expose(w); spend('warmup', WARM.words.length * 1.6); } const b = $('main [data-primary]'); if (b) b.click(); return 'warm listen'; }
+      if (!$('.warm')) { const b = $('main [data-primary]'); if (b) b.click(); return 'warm start'; }
+      if (!$('.scores')) { const n = WARM.words.length, pace = Math.max(40, Math.min(150, Math.round(wpm * 0.85)));
+        PSHIFT += n / pace * 60000; spend('warmup', n / pace * 60 + 8); $('main [data-primary]').click(); return 'warm read'; }
+      if (!WARM._marked) { WARM._marked = 1; for (const b of $$('.ww')) { const p = recallP(b._it), ok = chance(Math.min(0.995, p + 0.03)); retrieve(b._it, ok, p, 'warmup'); if (!ok) b.click(); } }
+      $('main [data-primary]').click(); return 'warm done';
+    }
     /* a card that shows the word or the fact teaches it */
     if (e && e.intro && e.key && ITEMS[e.key]) expose(ITEMS[e.key]);
     if (it && !inp && !area && !tiles.length && !choices.length) expose(it);
@@ -306,17 +315,6 @@ window.__simDone = false; window.__simReport = null;
     DAYT = {};
     const dueNow = Object.keys(CARDS).filter(id => ITEMS[id] && CARDS[id].due <= Date.now() && (P.level === 'reader' || ['word', 'fact'].includes(ITEMS[id].kind)));
     const backlog = dueNow.filter(id => !CARDS[id].seeded).length, backlogSeed = dueNow.length - backlog;
-    /* the warm-up first, the way the app opens */
-    PRAC = null; RUN = null; TAB = 'today'; render(); await sleep(30);
-    const wc = $('.warmcard [data-primary]');
-    if (wc) { wc.click(); await sleep(40); const st = $('main [data-primary]'); if (st) st.click(); await sleep(40);
-      if (WARM && WARM.reads) { const n = WARM.words.length, pace = Math.max(40, Math.min(150, Math.round(wpm * 0.85)));
-        PSHIFT += n / pace * 60000; $('main [data-primary]').click(); await sleep(40);
-        for (const b of $$('.ww')) { const p = recallP(b._it), ok = chance(Math.min(0.995, p + 0.03)); retrieve(b._it, ok, p, 'warmup'); if (!ok) b.click(); }
-        spend('warmup', n / pace * 60 + 8); const nx = $('main [data-primary]'); if (nx) nx.click(); await sleep(30);
-        if (WARM) { issue(day, 'warm-up did not close', text()); leaveWarm(); } }
-      else if (WARM) { for (const it of WARM.words) expose(it); spend('warmup', WARM.words.length * 1.6); let w8 = 0; while (WARM && w8++ < 150) await sleep(30); if (WARM) { issue(day, 'listen warm-up did not finish', text()); leaveWarm(); } } }
-    else if (day > 1) issue(day, 'no warm-up card', text());
     const snd = await soundsDay(day);
     TAB = 'today'; render(); await sleep(30);
     /* the level card's one action: today's practice (or one more round) */
