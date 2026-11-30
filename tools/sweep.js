@@ -75,6 +75,30 @@ window.__layout = label => { const W = innerWidth, bad = [];
       if (PRAC || document.querySelector('.stage.practice')) log.push('PRACTICE CAME BACK after home ' + tag); } catch (e) { log.push('THROW ' + tag + ' practice home: ' + e.message); }
     /* video buttons tapped before the player is ready must not throw */
     try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400 && SOUND; s += 2) SOUND.onTime(s); if (SOUND) leaveSoundLesson(); n++; }   /* reaching the sign-off closes the lesson by itself */ catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
+    /* Sing it (11/30): in the session once a day near the end; one line with and without a microphone; the song moves on */
+    try { RUN = null; LOG = LOG.filter(x => x.kind !== 'sing'); P.singSkip = null;
+      const q0 = buildSession(), si = q0.findIndex(e => e.sing);
+      if (si < 0) log.push('SING missing from the session ' + tag); else if (si < q0.length - 2) log.push('SING is not near the end ' + tag);
+      const realPS = window.playSpan; window.playSpan = async (x, t0, t1, on) => { if (on) on(t0); await sleep(10); if (on) on(-1); };
+      const ended = () => LOG.some(x => x.kind === 'sing');   // the summary is in the learner's language; the log is not
+      const until = async (fn, ms = 9000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { if (fn()) return true; await sleep(40); } return false; };
+      for (const mic of [false, true]) {
+        LOG = LOG.filter(x => x.kind !== 'sing'); P.sing = { si: 0, line: 11 }; MIC.srOff = !mic; MIC.denied = false;
+        const after = { id: CONTENT.core[6], mode: 'review' };
+        startRun([{ sing: true }, after]); n++; await sleep(60); __layout(tag + ' sing intro');
+        window.__srText = SING.lines[0].words.join(' ');
+        document.querySelector('main [data-primary]').click(); await sleep(150); __layout(tag + ' sing line');
+        if (mic && MOBILE) { const tb = () => [...document.querySelectorAll('main .actions button')].find(b => b.textContent === t('sg_tap_btn')); await until(tb); tb().click(); }
+        if (!await until(ended)) log.push('SING did not finish (' + (mic ? 'mic' : 'no mic') + ') ' + tag);
+        const e = LOG.filter(x => x.kind === 'sing').pop();
+        if (!e || (mic && e.right !== 1)) log.push('SING log wrong ' + tag + ' ' + JSON.stringify(e));
+        if (!(P.sing.si === 1 && P.sing.line === 0)) log.push('SING song did not move on ' + tag);
+        document.querySelector('main [data-primary]').click(); await sleep(60);
+        if (!RUN || RUN.q[RUN.i] !== after) log.push('SING did not move on to the next step ' + tag);
+        stopVoice(); RUN = null; }
+      if (singDue()) log.push('SING still due after it was sung ' + tag);
+      window.playSpan = realPS; window.__srText = ''; MIC.srOff = false;
+    } catch (e) { log.push('THROW ' + tag + ' sing: ' + e.message); RUN = null; }
     /* the warm-up is the first step of the day's level practice (11/30), once a day, never a card of its own */
     try { RUN = null; LOG = LOG.filter(x => x.kind !== 'warmup'); P.warm = null;
       if (!buildSession().some(e => e.warm)) log.push('WARM-UP missing from the level session ' + tag);

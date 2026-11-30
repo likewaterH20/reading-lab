@@ -36,6 +36,7 @@ window.__simDone = false; window.__simReport = null;
     const realAuto = window.autoNext;
     window.autoNext = (host, fn) => realAuto(host, fn, 25);
     window.wait = ms => sleep(Math.min(ms, 10));
+    window.playSpan = async (x, t0, t1, on) => { if (on) on(-1); };
   }
   /* the pane has no microphone: Mateo takes the no-mic path everywhere (mock-sr would otherwise open the out-loud read) */
   MIC.srOff = true;
@@ -51,7 +52,7 @@ window.__simDone = false; window.__simReport = null;
       while (tq.length && tq[0].at <= now) { const tk = tq.shift(); try { tk.fn(...tk.a); } catch (e) { (window.__errs = window.__errs || []).push('timer: ' + e.message); } }
       if (tq.length) ch.port2.postMessage(0); else pumping = false;
     };
-    window.setTimeout = (fn, ms = 0, ...a) => { if (typeof fn !== 'function') return realST(fn, ms, ...a); const id = ++tid; tq.push({ id, at: realPerf() + (ms >= 400 ? ms / 10 : ms), fn, a }); if (!pumping) { pumping = true; ch.port2.postMessage(0); } return id; };
+    window.setTimeout = (fn, ms = 0, ...a) => { if (typeof fn !== 'function') return realST(fn, ms, ...a); const id = ++tid; tq.push({ id, at: realPerf() + (ms >= 100 ? ms / 10 : ms), fn, a }); /* sing-along waits are 0.2-0.4 s a word: scale those too */ if (!pumping) { pumping = true; ch.port2.postMessage(0); } return id; };
     window.clearTimeout = id => { const i = tq.findIndex(x => x.id === id); if (i >= 0) tq.splice(i, 1); else realCT(id); };
   }
 
@@ -75,7 +76,7 @@ window.__simDone = false; window.__simReport = null;
   let DAYT = {}; const spend = (cat, secs) => { DAYT[cat] = (DAYT[cat] || 0) + secs; };
   const daySecs = () => Object.values(DAYT).reduce((a, b) => a + b, 0);
   const overBudget = () => !!S.budget && daySecs() >= S.budget * 60;
-  const COST = [[/^warm/, 0], [/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
+  const COST = [[/^warm/, 0], [/^sing/, 7], [/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
   const weakHits = [];   // every spelling answer on a double-letter word: [day, right]
 
   /* ---- Mateo's head ---- */
@@ -110,6 +111,8 @@ window.__simDone = false; window.__simReport = null;
     const e = RUN && RUN.q[RUN.i];
     const it = e && e.id ? ITEMS[e.id] : null;
     const inp = $('input.answer'), area = $('textarea.answer'), tiles = $$('.tile:not(:disabled)'), choices = $$('.choice');
+    /* the song near the end of the practice (11/30): he has no microphone here, so he sings along with the light */
+    if (e && e.sing) { const b = $('main [data-primary]'); if (b) { b.click(); return 'sing ' + b.textContent; } return null; }
     /* the warm-up opens the level practice (11/30): read the common words at his pace, mark the shaky ones */
     if (e && e.warm && WARM && !WARM.over) {
       if (!WARM.reads) { if (!WARM._sim) { WARM._sim = 1; for (const w of WARM.words) expose(w); spend('warmup', WARM.words.length * 1.6); } const b = $('main [data-primary]'); if (b) b.click(); return 'warm listen'; }
@@ -203,7 +206,7 @@ window.__simDone = false; window.__simReport = null;
     return null;
   }
 
-  async function drive(day, label, maxSteps = 400) {
+  async function drive(day, label, maxSteps = 900) {   // a full day now holds the warm-up and a song as well
     let last = '', same = 0, steps = 0;
     while (RUN && steps < maxSteps) {
       await sleep(S.fast ? 30 : 400);

@@ -442,14 +442,20 @@ function buildSession() {
   const lastRead = LOG.filter(x => x.kind === 'read').pop();
   const testDue = !P.practice || !lastRead || Date.now() - lastRead.t >= 3 * 864e5;
   if (canRead() && !readToday() && testDue) q.push({ read: P.grade });
+  /* the song: once a day, near the end (the high point before the last, easiest review) */
+  if (singDue()) q.push({ sing: true });
   if (easiest) q.push({ id: easiest, mode: 'review' });
-  return decorate(q);
+  const out = decorate(q);
+  /* a false friend asked three steps after its card can land behind the song: keep the song second to last */
+  const k = out.findIndex(e => e.sing);
+  if (k >= 0 && k < out.length - 2) { const [sg] = out.splice(k, 1); out.splice(out.length - (easiest ? 1 : 0), 0, sg); }
+  return out;
 }
 /* teaching cards go right before the first item they explain */
 function decorate(q) {
   const out = [], shown = new Set();
   for (const e of q) {
-    if (e.read || e.practice || e.warm) { out.push(e); continue; }
+    if (e.read || e.practice || e.warm || e.sing) { out.push(e); continue; }
     const it = ITEMS[e.id];
     if (e.mode === 'new') {
       if (it.kind === 'cog' && !SEEN['rule:' + it.rule] && !shown.has('rule:' + it.rule)) { out.push({ intro: 'rule', key: it.rule }); shown.add('rule:' + it.rule); }
@@ -493,7 +499,7 @@ function todayScreen() {
      playing your level IS the session (reviews + this level's words + the
      reading test). Then the arcade. Numbers live in Progress. */
   const plan = nothing ? t('done_today', { w: whenNext() })
-    : [warmDue() ? t('wu_title') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
+    : [warmDue() ? t('wu_title') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null, singDue() ? t('sg_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
   screen(
     weekCard,
     /* the Sounds of English video course comes first; the arcade was removed at his word (10/15) */
@@ -600,6 +606,7 @@ function runScreen() {
       h('button', { class: 'ghost small', onclick: () => { stopVoice(); endRun(); } }, t('close_x'))),
     host));
   if (e.intro) return introCard(host, e);
+  if (e.sing) return singFlow(host);
   if (e.warm) return startWarm({ host, done: () => { if (RUN && RUN.q[RUN.i] === e) nextEntry(); } });
   if (e.read) return readFlow(host, e.read);
   if (e.practice) return practiceFlow(host, e);

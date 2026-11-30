@@ -232,6 +232,15 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .letters span { width: 40px; height: 44px; display: grid; place-items: center; border-radius: var(--r); background: var(--panel-2); font: 700 22px/1 var(--read); color: var(--muted); transition: background .15s, color .15s; }
 .letters span.lit { background: var(--accent); color: var(--accent-ink); }
 .letters span.past { color: var(--text); }
+/* Sing it: one big line at a time, the next one quiet underneath */
+.karaoke { display: flex; flex-direction: column; gap: 14px; padding: 8px 0; }
+.kline { margin: 0; font: 600 clamp(24px, 6.6vw, 34px)/1.4 var(--read); color: var(--reading); }
+.kline .w { border-radius: 6px; padding: 0 2px; transition: color .12s, background .12s; }
+.kline .w.lit { background: var(--accent); color: var(--accent-ink); }
+.kline .w.said { color: var(--accent); }
+.kline .w.miss { color: var(--miss); }
+.kline .w.here { box-shadow: 0 3px 0 var(--accent); }
+.knext { margin: 0; color: var(--muted); font: 400 18px/1.45 var(--read); }
 /* the phone paused its listening mid-passage: one clear button to carry on */
 .btn.resume { align-self: flex-start; }
 /* the warm-up: common words as big tappable words, a calm grid that wraps */

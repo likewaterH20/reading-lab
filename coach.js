@@ -513,3 +513,141 @@ function startWarm(inRun) {
     if (alive() && !finished) finish();
   }
 }
+
+
+/* ============================ SING IT (karaoke) ============================
+   His 11/30 go on the idea: "how can we make it more game like and memorable". Words sung (or chanted
+   to a beat) are remembered better than words spoken (Ludke, Ferreira and Overy 2014), and the app
+   already has six original songs with every word timed. Once a day, near the end of the level
+   practice: half a song, one line at a time. Listen while the line lights up word by word, then sing
+   it back. With a microphone the words light as they come through (laptop: as you sing; phone: one tap
+   per line, the phone way); without one, a light runs across the line at the voice's pace and you sing
+   along. Every word that comes through counts for pronunciation, the same as a say-it answer.
+   The voice is the app's reading voice, in rhythm: it does not sing a melody. */
+const SING_CHUNK = 6;
+const SONGS = () => CONTENT.daily.filter(d => d.kind === 'lyrics' && VOICE.timings['en|' + d.text + '|norm'] && clipUrl('en', d.text, false));
+function singState() { P.sing = P.sing || { si: 0, line: 0 }; return P.sing; }
+const singDue = () => !!P && SONGS().length > 0 && P.singSkip !== today() && !LOG.some(x => x.kind === 'sing' && today(new Date(x.t)) === today());
+/* the song cut into its lines, each with the word timings of its own words */
+function songLines(song) {
+  const tm = VOICE.timings['en|' + song.text + '|norm'] || [];
+  const parts = wordSpans(song.text), spans = parts.filter(x => typeof x !== 'string');
+  const lines = [[]]; let k = 0;
+  for (const p of parts) {
+    if (typeof p === 'string') { if (p.includes('\n') && lines[lines.length - 1].length) lines.push([]); continue; }
+    lines[lines.length - 1].push(k++);
+  }
+  return lines.filter(l => l.length).map(idx => {
+    const times = idx.map(i => tm[i] || ['', 0, 0]), last = times[times.length - 1];
+    return { words: idx.map(i => spans[i].textContent), times, t0: times[0][1], t1: last[1] + last[2] };
+  });
+}
+async function singFlow(host) {
+  const my = RUN.screen, run = RUN;   // screen numbers restart in every session, so the session itself is checked too
+  const songs = SONGS(); if (!songs.length) return nextEntry();
+  const st = singState(); if (st.si >= songs.length) st.si = 0;
+  const song = songs[st.si], lines = songLines(song);
+  if (st.line >= lines.length) st.line = 0;
+  const canMic = !!SR && !MIC.denied && !MIC.srOff;
+  const S = window.SING = { song, lines: lines.slice(st.line, st.line + SING_CHUNK), i: 0, best: {}, tok: 0, over: false, busy: false,
+    mode: canMic ? (MOBILE ? 'tap' : 'live') : 'along' };
+  const alive = () => RUN === run && RUN.screen === my && !S.over;
+  const leave = () => { if (RUN === run && RUN.screen === my) nextEntry(); };
+  const skip = () => { P.singSkip = today(); save(); S.over = true; stopVoice(); stopListening(); leave(); };
+  const finishAll = () => {
+    if (S.over) return; S.over = true; stopVoice(); stopListening();
+    const scored = Object.keys(S.best).length, right = Object.values(S.best).filter(x => x >= 0.8).length;
+    LOG.push({ t: Date.now(), kind: 'sing', song: song.id, from: st.line, n: S.lines.length, scored, right, mode: S.mode });
+    st.line += S.lines.length;
+    const songDone = st.line >= lines.length;
+    if (songDone) { st.si = (st.si + 1) % songs.length; st.line = 0; }
+    snapshot(); save();
+    mount(host, h('div', { class: 'eyebrow ok' }, t('sg_title') + ' · ' + song.title),
+      h('h2', null, scored ? t('sg_end', { a: right, b: scored }) : t('sg_end_along', { n: S.lines.length })),
+      h('p', { class: songDone ? 'lead opened' : 'note' }, t(songDone ? 'sg_song_done' : 'sg_more')),
+      h('div', { class: 'actions' }, primary(t('next'), leave)));
+    autoNext(host, leave, 2500);
+  };
+
+  const line = async (attempt = 0) => {
+    if (!alive()) return;
+    if (S.i >= S.lines.length) return finishAll();
+    const tok = ++S.tok, here = () => alive() && S.tok === tok;
+    const go = () => { if (here()) line(); };
+    const L = S.lines[S.i], next = S.lines[S.i + 1];
+    const spans = L.words.map(w => h('span', { class: 'w' }, w));
+    const lineEl = h('p', { class: 'kline', translate: 'no', lang: 'en' }, spans.flatMap((x, j) => j ? [' ', x] : [x]));
+    const status = h('p', { class: 'note' }, t('sg_listen'));
+    const actions = h('div', { class: 'actions' });
+    mount(host, h('div', { class: 'eyebrow' }, t('sg_title') + ' · ' + song.title + ' · ' + (S.i + 1) + ' / ' + S.lines.length),
+      h('div', { class: 'karaoke' }, lineEl, next ? h('p', { class: 'knext', translate: 'no', lang: 'en' }, next.words.join(' ')) : null), status, actions);
+    const light = j => spans.forEach((x, q) => x.classList.toggle('lit', q === j));
+    /* 1. listen: the line, each word lit as it is said */
+    await playSpan(song.text, L.t0, L.t1, tsec => { if (tsec < 0) return light(-1); let k = -1; L.times.forEach((tm, j) => { if (tsec >= tm[1] - 0.02) k = j; }); light(k); });
+    if (!here()) return;
+    light(-1); await wait(250); if (!here()) return;
+    const durMs = Math.max(1500, (L.t1 - L.t0) * 1000);
+    /* 2. your turn */
+    const result = said => {
+      if (!here()) return;
+      spans.forEach((x, j) => { x.classList.remove('here'); x.classList.toggle('said', said[j]); x.classList.toggle('miss', !said[j]); });
+      const share = said.filter(Boolean).length / spans.length, ok = share >= 0.8;
+      LOG.push({ t: Date.now(), kind: 'say', share, missed: L.words.filter((w, j) => !said[j]).map(w => norm(w)).filter(Boolean), sing: 1 });
+      S.best[S.i] = Math.max(S.best[S.i] || 0, share);
+      status.textContent = ok ? t('sg_right') : t('sg_close', { p: Math.round(share * 100) });
+      if (ok || attempt >= 1) { S.i++; mount(actions, primary(t('sg_next'), go)); if (ok) autoNext(host, go, 1200); }
+      else mount(actions, btn(t('sg_next'), () => { if (here()) { S.i++; go(); } }, 'ghost'), primary(t('sg_again'), () => { if (here()) line(attempt + 1); }));
+      save();
+    };
+    if (S.mode === 'along') {
+      /* no microphone: a light runs across the line at the voice's pace; sing along out loud */
+      status.textContent = t('sg_along');
+      for (let j = 0; j < spans.length; j++) {
+        if (!here()) return;
+        light(j);
+        const d = j + 1 < L.times.length ? L.times[j + 1][1] - L.times[j][1] : L.times[j][2];
+        await wait(Math.max(180, d * 1000));
+      }
+      if (!here()) return;
+      light(-1); spans.forEach(x => x.classList.add('said'));
+      S.i++; mount(actions, primary(t('sg_next'), go)); autoNext(host, go, 700);
+      return;
+    }
+    if (S.mode === 'live') {
+      /* laptop: the words turn gold as they are heard; done when the last word comes through or time runs out */
+      status.textContent = t('sg_you');
+      mount(actions, btn(t('sg_next'), () => { if (here()) { stopRead(); S.i++; go(); } }, 'ghost'));
+      const reader = liveRead(lineEl, err => { if (err === 'not-allowed' || err === 'audio-capture') MIC.denied = true; else MIC.srOff = true; });
+      RUN.reader = reader;
+      let stopped = false; const stopRead = () => { if (stopped) return null; stopped = true; RUN && (RUN.reader = null); return reader.stop(); };
+      const tEnd = Date.now() + durMs * 1.8 + 2500;
+      while (here() && Date.now() < tEnd) { const pk = reader.peek(); if (pk.failed || pk.reached >= spans.length) break; await wait(150); }
+      const r = stopRead(); if (!here() || !r) return;
+      if (r.failed && !r.right) { S.mode = 'along'; return line(attempt); }   // the mic went away: carry on singing along
+      return result(spans.map(x => x.classList.contains('said')));
+    }
+    /* phone: one tap per line, one short listen */
+    status.textContent = t('sg_tap');
+    const tapBtn = primary(t('sg_tap_btn'), async () => {
+      if (!here() || S.busy) return;
+      S.busy = true; tapBtn.disabled = true; status.textContent = t('sg_you');
+      const target = L.words.join(' ');
+      const r = await listenOnce(target, { maxMs: durMs * 1.8 + 3000 });
+      S.busy = false;
+      if (!here()) return;
+      if (['not-allowed', 'service-not-allowed', 'nosr'].includes(r.error)) { MIC.srOff = true; S.mode = 'along'; return line(attempt); }
+      const alts = r.alts.length ? r.alts : r.heard ? [r.heard] : [];
+      if (!alts.length) { status.textContent = t('wu_say_again'); tapBtn.disabled = false; return; }
+      const m = heardMatch(target, alts);
+      let k = 0;
+      result(L.words.map(w => { const n = norm(w).split(' ').filter(Boolean).length; const ok = n === 0 || m.hits.slice(k, k + n).every(Boolean); k += n; return ok; }));
+    });
+    mount(actions, btn(t('sg_next'), () => { if (here()) { stopListening(); S.i++; go(); } }, 'ghost'), tapBtn);
+  };
+
+  mount(host, h('div', { class: 'eyebrow' }, t('sg_title') + ' · ' + song.title),
+    h('h2', null, song.title),
+    h('p', { class: 'lead' }, t('sg_how')),
+    h('p', { class: 'note' }, t(S.mode === 'along' ? 'sg_along_how' : 'sg_mic_how')),
+    h('div', { class: 'actions' }, btn(t('wu_skip'), skip, 'ghost'), primary(t('start'), () => line())));
+}

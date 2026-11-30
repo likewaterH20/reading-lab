@@ -8,6 +8,20 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-11-30 later still: Sing it (karaoke), his go after "how can we make it more game like and memorable"
+
+`singFlow()` in coach.js, `{ sing: true }` second to last in `buildSession()` once a day (`singDue()`,
+`P.singSkip`). Half a song a day (`SING_CHUNK` 6 lines, `P.sing = { si, line }`), six songs in turn.
+Each line: listen (`playSpan()` in core.js plays only that line of the song's clip, words lit from the
+timings; the clip is loaded once as a blob so it can be jumped into on any server), then your turn:
+laptop = `liveRead` on the line, phone = one tap + `listenOnce`, no mic = a light runs across at the
+voice's pace. 80% of the words = right; one Again, then on. Every scored line logs a `say` (feeds
+pronunciation); the step logs `sing` {song, from, n, scored, right, mode}. Honest limit: the voice is
+the reading voice in rhythm, not a sung melody (real singing would need a music generator).
+Lines come from `songLines(song)` (wordSpans split at line breaks). Tests: the sweep sings one line
+with and without a mic for all four learners; Mateo sings every day.
+Found: a muted clip in a hidden tab is paused by Chrome, so test `playSpan` with volume 0, not mute.
+
 ## 2026-11-30 late: the warm-up is inside the level practice (his word: "the warm up common words can be inside the learning levels not separated")
 
 `buildSession()` puts `{ warm: true }` first once a day (`warmDue()`); `runScreen` runs it inside the

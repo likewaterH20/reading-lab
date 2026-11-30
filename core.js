@@ -159,6 +159,41 @@ function soundBlocked(lang, text, slow) {
   document.body.appendChild(b);
 }
 const wait = ms => new Promise(r => setTimeout(r, ms));
+/** Play only part of a clip (t0 to t1 seconds): one line of a song. onTime gets the clip's time, then -1.
+    The clip is loaded once as a blob, because jumping into the middle of a file needs a server that answers
+    range requests, and a blob can always be jumped into (found 11/30: the local test server cannot). */
+const BLOBS = {};
+const blobUrl = url => (BLOBS[url] = BLOBS[url] || fetch(url).then(r => r.ok ? r.blob() : Promise.reject()).then(b => URL.createObjectURL(b)).catch(() => url));
+function playSpan(text, t0, t1, onTime) {
+  stopVoice();
+  const my = VOICE.token, url = clipUrl('en', text, false);
+  if (!url) return Promise.resolve();
+  return blobUrl(url).then(src => new Promise(res => {
+    if (my !== VOICE.token) return res();
+    const a = player();
+    let raf = 0, done = false;
+    const fin = () => { if (done) return; done = true; cancelAnimationFrame(raf); clearTimeout(guard); a.onended = null; a.ontimeupdate = null; if (my === VOICE.token) try { a.pause(); } catch {} if (onTime) onTime(-1); res(); };
+    const guard = setTimeout(fin, (t1 - t0) * 1000 + 4000);
+    /* the frame loop stops the line on time; timeupdate is the backstop when frames are slowed (a hidden or busy tab) */
+    a.ontimeupdate = () => { if (my !== VOICE.token || a.currentTime >= t1) fin(); };
+    const start = () => {
+      if (my !== VOICE.token) return fin();
+      a.play().then(() => {
+        const tick = () => { if (my !== VOICE.token) return fin(); if (onTime) onTime(a.currentTime); if (a.currentTime >= t1) return fin(); raf = requestAnimationFrame(tick); };
+        tick();
+      }).catch(err => { if (err && err.name === 'NotAllowedError') soundBlocked('en', text, false); fin(); });
+    };
+    const go = () => {
+      if (my !== VOICE.token) return fin();
+      a.onended = fin;
+      if (Math.abs(a.currentTime - t0) < 0.05) return start();
+      a.addEventListener('seeked', start, { once: true });
+      try { a.currentTime = t0; } catch { start(); }
+    };
+    if (a.src === src && a.readyState >= 1) go();
+    else { a.src = src; a.addEventListener('loadedmetadata', go, { once: true }); }
+  }));
+}
 /** Play a sentence and light each word as it is spoken. */
 function sayAlong(text, host, slow = false) {
   const words = [...host.querySelectorAll('.w')];
