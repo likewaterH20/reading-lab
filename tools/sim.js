@@ -305,7 +305,7 @@ window.__simDone = false; window.__simReport = null;
       if (!b) { issue(day, 'no button on the Sounds card', text()); break; }
       b.click(); await sleep(40);
       if (SOUND) {
-        const fin = $('main .actions [data-primary]');
+        const fin = $('main .actions [data-primary]') || $('main .actions button');   /* 12/2: Done watching is a small plain button now */
         if (!fin) { issue(day, 'no Done watching button', text()); leaveSoundLesson(); break; }
         spend('video', SOUND.L.duration / (P.soundsRate || 1.25) + 15);
         fin.click(); await sleep(40);

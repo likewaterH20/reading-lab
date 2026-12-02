@@ -112,6 +112,11 @@ for rank, w in enumerate(core_list, 1):
     it["rank"] = rank
     core_ids.append(it["id"])
 
+# words a sound lesson teaches that no other list brought in (sounds_course.LESSON_WORDS)
+import sounds_course as SC
+for n, pairs in SC.LESSON_WORDS.items():
+    for en, es in pairs: add_word(en, es, "sounds:%d" % n)
+
 # ---------------- shortcut (cognate) items ----------------
 shortcuts, cog_seen = [], set()
 for r in C.SHORTCUTS:
@@ -386,14 +391,23 @@ def sound_chunk(n, w):
                 if nxt in VOWL or nxt == "y": continue        # around, very, parent: the r starts the next syllable
                 if vowel_at(w, m.start(), m.start() + 1, RCH[c], then_r=True): return c
         return "" if magic_e(w) else None
-    own = {5: ["ai", "ay", "ee", "ea", "igh", "oa", "ue", "ew"], 7: ["ai", "ay"], 8: ["ee", "ea"], 9: ["igh"], 10: ["oa"],
+    if n == 9:
+        # what the video teaches: igh says long i; ie says long i at the end of a word (tie, tried, cries)
+        # and ee inside it (field, piece); after c it is spelled ei and says ee (receipt, ceiling)
+        if "igh" in w and vchunk(w, "igh", VCH["igh"]): return "igh"
+        for m in re.finditer("ie", w):
+            at_end = re.fullmatch(r"[sd]?", w[m.end():]) is not None
+            if vowel_at(w, m.start(), m.end(), {"AY"} if at_end else {"IY"}): return "ie"
+        for m in re.finditer("cei", w):
+            if vowel_at(w, m.start() + 1, m.end(), {"IY"}): return "ei"
+        return None
+    own = {5: ["ai", "ay", "ee", "ea", "igh", "oa", "ue", "ew"], 7: ["ai", "ay"], 8: ["ee", "ea"], 10: ["oa"],
            11: ["ue", "ew"], 12: ["oi", "oy", "ou", "ow", "au", "aw", "oo"]}[n]
     for c in own:
         if c in w and vchunk(w, c, VCH[c]): return c
     if n == 5 and magic_e(w): return ""
     if n == 7 and magic_e(w, "a"): return ""
     if n == 8 and final_y(w, {"IY"}): return ""
-    if n == 9 and (magic_e(w, "i") or final_y(w, {"AY"}, short_only=True)): return ""
     if n == 10 and (magic_e(w, "o") or (re.search(r"ol[dt]$", w) and vowel_at(w, w.index("ol"), w.index("ol") + 1, {"OW"}))): return ""
     if n == 11 and magic_e(w, "u"): return ""
     return None

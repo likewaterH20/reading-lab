@@ -8,6 +8,22 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-12-02 late: lesson 9 drills what the video teaches (his "Fix lesson 9")
+
+The video teaches ie (die, tie), ie as ee (field, chief), ei after c (ceiling, receipt) and igh. The
+practice after it drilled igh plus magic-e i and final-y words (lessons 5 and 6) and had NO ie word:
+die/tie/lie/pie were on the global `EXCEPT` list and the library had no other long-i ie word.
+Now: lesson 9 pattern `(igh|ie|cei)`, chunks igh / ie / ei, and `sound_chunk(9, w)` follows the
+video's rule (ie at the end of a word, or before a final s or d, must say AY; inside a word it must
+say IY; cei must say IY), checked with the CMU dictionary. `LESSON_WORDS` in sounds_course.py adds
+words a lesson needs that no list brought in (tie, lie, pie, die, tried, cried, chief, shield,
+ceiling; Spanish glosses mine). lie/tie/pie/die left `EXCEPT`. Lesson 9 has 34 drill words, all with
+a chunk. Tip rewritten (the old one said "i alone is never ee", which the lesson contradicts).
+Find the sound: the blank is now as long as the lesson's longest chunk for every word (igh showed 3
+dashes and ie/ei 2, which gave the answer away; affects lessons 5, 9 and 12).
+`tools/sim.js`: Done watching is a small plain button since 7f74a88; the sim looked for
+`[data-primary]` and never finished a lesson ("no Done watching button" every day, soundsDone 0).
+
 ## 2026-12-02: deploys reach phones at once (he saw the old lesson list after a push)
 
 GitHub Pages sends `cache-control: max-age=600`, so for up to 10 minutes after a push a browser can

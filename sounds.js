@@ -397,7 +397,8 @@ function practiceItem() {
     say('en', it.en);
   } else if (A.kind === 'find') {
     const c = chunkOf(A.L, it.en), at = it.en.indexOf(c);
-    const blanked = it.en.slice(0, at) + '_'.repeat(Math.max(1, c.length)) + it.en.slice(at + c.length);
+    /* one blank length for every choice, or igh (3) vs ie (2) gives the answer away */
+    const blanked = it.en.slice(0, at) + '_'.repeat(Math.max(1, ...A.L.chunks.map(x => x.length))) + it.en.slice(at + c.length);
     const others = A.L.chunks.filter(x => x !== c).sort(() => Math.random() - 0.5).slice(0, 2);
     const host = practiceShell(t('pr_find_q'));
     mount(host, hear(), h('div', { class: 'word', translate: 'no', lang: 'en' }, blanked), choice([c, ...others].sort(() => Math.random() - 0.5), c));

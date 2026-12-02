@@ -19,7 +19,7 @@ CHUNKS = {
  4: ["ch", "sh", "th", "wh", "ph", "ck", "ng"],
  5: ["ai", "ay", "ee", "ea", "igh", "oa", "ue", "ew"],
  6: ["ar", "er", "ir", "or", "ur"],
- 7: ["ai", "ay", "ee", "oa"], 8: ["ee", "ea", "ai", "oa"], 9: ["igh", "ee", "ai", "oa"],
+ 7: ["ai", "ay", "ee", "oa"], 8: ["ee", "ea", "ai", "oa"], 9: ["igh", "ie", "ei"],
  10: ["oa", "ee", "ai", "igh"], 11: ["ue", "ew", "oo", "ee"], 12: ["oi", "oy", "ou", "ow", "au", "aw", "oo"],
 }
 # words that look like a pattern but do not sound like it: never used as examples of a rule
@@ -28,8 +28,16 @@ great break steak been pretty busy women friend does goes shoe blood flood door 
 heavy weather sweater ready already instead health wealth death breath meant dealt heaven measure pleasure treasure feather
 leather sure pure who whom whose two too through though thought tough rough cough enough laugh move prove lose whole only
 most both gold cold hold told sold post host ghost father water warm war want wash watch what wand swan quality sugar put
-push pull full bull bush could would should area idea again against any many body copy very every eye bye dye lie tie pie
-die key they obey grey prey hey eight weight neigh sleigh people police machine unique improve approve remove anyone everyone someone none above glove dove shove come become from front son won ton month sex sexy damn hell ass""".split())
+push pull full bull bush could would should area idea again against any many body copy very every eye bye dye
+key they obey grey prey hey eight weight neigh sleigh people police machine unique improve approve remove anyone everyone someone none above glove dove shove come become from front son won ton month sex sexy damn hell ass""".split())
+
+# words a lesson teaches that the library did not have; added to the library so the drill after the
+# video can use them (12/2: lesson 9 teaches ie and ei, and the library had no long-i ie word at all)
+LESSON_WORDS = {
+ 9: [("tie", "corbata; atar"), ("lie", "mentira; mentir"), ("pie", "pastel, tarta"), ("die", "morir"),
+     ("tried", "intentó, probó"), ("cried", "lloró"), ("chief", "jefe; principal"), ("shield", "escudo; proteger"),
+     ("ceiling", "techo (de una habitación)")],
+}
 
 def spread(letters, t0, t1):
     n = len(letters); step = (t1 - t0) / n
@@ -79,7 +87,7 @@ LESSONS = [
   "pattern": "(ee|ea|[%s]y$)" % CONSONANTS, "pattern_name": {"en": "long e words", "es": "palabras con e larga"}, "tip": {"en": "ee and ea are the Spanish i, held a little longer: see, eat. A y at the end of a long word also says ee: happy.", "es": "ee y ea son la i del español, un poco más larga: see, eat. Una y al final de una palabra larga también dice i: happy."},
   "blocks": [{"t": 0, "end": 21, "kind": "intro", "en": "Introduction to long E. Repeat every word after him.", "es": "La e larga. Repite cada palabra después de él."}, {"t": 21, "end": 29, "kind": "rule", "en": "Spelling with e. Repeat every word after him.", "es": "Escrita con e. Repite cada palabra después de él."}, {"t": 29, "end": 48, "kind": "rule", "en": "Spelling with ea. Repeat every word after him.", "es": "Escrita con ea. Repite cada palabra después de él."}, {"t": 48, "end": 53, "kind": "rule", "en": "Spelling with ee. Repeat every word after him.", "es": "Escrita con ee. Repite cada palabra después de él."}, {"t": 53, "end": 60, "kind": "rule", "en": "Spelling with ee and e. Repeat every word after him.", "es": "Escrita con ee y e. Repite cada palabra después de él."}, {"t": 60, "end": 66, "kind": "rule", "en": "Spelling with e. Repeat every word after him.", "es": "Escrita con e. Repite cada palabra después de él."}, {"t": 66, "end": 71, "kind": "rule", "en": "Spelling with ee. Repeat every word after him.", "es": "Escrita con ee. Repite cada palabra después de él."}, {"t": 71, "end": 94, "kind": "rule", "en": "Spelling with ey. Repeat every word after him.", "es": "Escrita con ey. Repite cada palabra después de él."}, {"t": 94, "end": 114, "kind": "rule", "en": "Practice and conclusion. Repeat every word after him.", "es": "Práctica y cierre. Repite cada palabra después de él."}]},
  {"n": 9, "id": "WBwwcBRM3Rc", "duration": 141, "title": "Long I", "es": "La I larga",
-  "pattern": "(igh|^[%s]{1,3}i[%s]e$|^[%s]{1,3}y$)" % (CONSONANTS, CONSONANTS, CONSONANTS), "pattern_name": {"en": "long i words", "es": "palabras con i larga"}, "tip": {"en": "Long i is the Spanish ai in aire: my, time, night. The letter i alone is never ee in these words.", "es": "La i larga es el ai de aire: my, time, night. La letra i sola nunca es i española en estas palabras."},
+  "pattern": "(igh|ie|cei)", "pattern_name": {"en": "words with igh, ie and ei", "es": "palabras con igh, ie y ei"}, "tip": {"en": "Long i is the Spanish ai in aire: tie, night. But ie inside a word, and ei after c, say the Spanish i: field, receipt.", "es": "La i larga es el ai de aire: tie, night. Pero ie dentro de la palabra, y ei después de c, suenan como la i española: field, receipt."},
   "blocks": [{"t": 0, "end": 141, "kind": "intro", "en": "Watch, and repeat every word after him.", "es": "Mira y repite cada palabra después de él."}]},
  {"n": 10, "id": "l2nH1KfOVXA", "duration": 141, "title": "Long O", "es": "La O larga",
   "pattern": "(oa|^[%s]{1,3}o[%s]e$|old$|olt$)" % (CONSONANTS, CONSONANTS), "pattern_name": {"en": "long o words", "es": "palabras con o larga"}, "tip": {"en": "Long o is the Spanish ou, with the lips rounding at the end: go, home, boat.", "es": "La o larga es como ou, con los labios cerrándose al final: go, home, boat."},
