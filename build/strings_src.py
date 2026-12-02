@@ -187,6 +187,7 @@ UI = {
  "so_all_done": {"en": "All 12 done. Rewatch any time.", "es": "Las 12 hechas. Vuelve a verlas cuando quieras."},
  "so_say":      {"en": "Repeat after him.", "es": "Repite después de él."},
  "so_coach":    {"en": "Your turn: say them out loud, then hear the app say real words with these sounds.", "es": "Tu turno: dilos en voz alta y luego oye palabras reales con estos sonidos."},
+ "so_coach_say": {"en": "Say each word after the voice.", "es": "Di cada palabra después de la voz."},
  "so_hear":     {"en": "Hear the words", "es": "Oír las palabras"},
  "so_continue": {"en": "Continue", "es": "Continuar"},
  "so_again":    {"en": "Hear him again", "es": "Oírlo otra vez"},

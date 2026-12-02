@@ -8,6 +8,14 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-12-02 night: the coach pause runs itself (his word: "the coach pauses is super complex and distract me from the lesson")
+
+`showCoach()` in sounds.js: was a box with Hear him again / Hear the words / Check me / Continue. Now
+the video stops, the words appear (`.letters.words`), the voice says each one (lit), a 1.6 s gap to
+say it back, then the video resumes by itself. One small Continue. "Done watching" is hidden while the
+pause shows (`.coachbox:not([hidden]) + .actions`). The mic "Check me" in the pause is gone; speaking
+is still checked in practice 4 (Say it). `S.coachTok` keeps an old pause from resuming a new one.
+
 ## 2026-12-02 later: honest time on the level card (his "ok")
 
 The card said "about 7 minutes" whatever was in the practice. `estimateMinutes(q)` in app.js now adds

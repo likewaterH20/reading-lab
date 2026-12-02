@@ -264,6 +264,9 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 /* a lesson's example words light up the same way the alphabet does */
 .letters.words span { width: auto; padding: 0 14px; font-size: 20px; }
 .coachbox { border-left: 3px solid var(--accent); padding-left: 14px; display: flex; flex-direction: column; gap: 10px; }
+/* while the coach pause runs, it is the only thing to look at: Done watching waits underneath */
+.coachbox:not([hidden]) + .actions { display: none; }
+.coachbox .actions { justify-content: flex-start; }
 .wrow.now { box-shadow: inset 3px 0 0 var(--accent); }
 /* the iPhone keyboard holder: in the page so iOS keeps the keyboard, invisible, never zooms (16px) */
 .vvol { display: inline-flex; align-items: center; gap: 8px; }

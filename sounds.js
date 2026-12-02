@@ -240,33 +240,35 @@ function soundLessonScreen() {
       b.marks ? h('div', { class: 'letters' + (b.marks.some(m => m.x.length > 1) ? ' words' : ''), translate: 'no', lang: 'en' }, b.marks.map(m => h('span', null, m.x))) : null,
       h('div', { class: 'row' }, btn(t('so_again'), () => { seek(b.t); playVid(); }, 'ghost small')));
   }
+  /* THE COACH PAUSE, made simple (12/2, his word: "the coach pauses is super complex and distract me from
+     the lesson"). It was a box of four choices. Now it runs itself: the video stops, the words appear,
+     the voice says each one and leaves a gap for you to say it back, then the video carries on. Nothing
+     to decide. One small Continue for anyone who wants to move on sooner. */
   function showCoach(b) {
     const words = coachWords(b.coach, L);
     if (!words.length) { playVid(); return; }
-    const hear = async () => { for (const w of words) { await say('en', w.en); await wait(250); if (!SOUND) return; } };
-    const heard = h('p', { class: 'note' });
-    /* with a microphone: say each word, the app checks it (the same ear the arcade uses) */
-    const check = async () => {
-      if (!canSay()) return;
-      EAR.start(); heard.textContent = t('g_say_now');
-      for (const w of words) {
-        if (!SOUND) return;
-        const ok = await new Promise(res => { const ear = EAR.listen(w.en, (ok) => res(ok), () => res(null)); setTimeout(() => { ear.cancel(); res(false); }, 5000); });
-        if (ok === null) { heard.textContent = t('mic_denied'); EAR.stop(); return; }
-        heard.textContent = (ok ? t('so_heard_ok') : t('g_say_miss')) + ' · ' + w.en;
-        LOG.push({ t: Date.now(), kind: 'say', share: ok ? 1 : 0, missed: ok ? [] : [norm(w.en)] });
-        await wait(500);
-      }
-      EAR.stop();
-    };
-    mount(coachEl, h('div', { class: 'eyebrow ok' }, t('so_coach')),
-      h('div', { class: 'row' }, words.map(w => h('button', { class: 'linkish', translate: 'no', lang: 'en', onclick: () => say('en', w.en) }, w.en))),
-      heard,
-      h('div', { class: 'actions' }, btn(t('so_again'), () => { seek(b.t); coachEl.hidden = true; EAR.stop(); playVid(); }, 'ghost'), btn(t('so_hear'), hear, 'ghost'),
-        /* the always-open ear is a laptop thing; on a phone the pause is hear-and-repeat */
-        canSay() && !MOBILE ? btn(t('so_check'), check, 'ghost') : null,
-        primary(t('so_continue'), () => { coachEl.hidden = true; EAR.stop(); playVid(); })));
+    const tok = S.coachTok = (S.coachTok || 0) + 1;
+    const live = () => SOUND === S && S.coachTok === tok && !coachEl.hidden;
+    const resume = () => { if (S.coachTok !== tok) return; S.coachTok++; coachEl.hidden = true; stopVoice(); playVid(); };
+    const spans = words.map(w => h('span', null, w.en));
+    mount(coachEl, h('div', { class: 'eyebrow ok' }, t('so_coach_say')),
+      h('div', { class: 'letters words', translate: 'no', lang: 'en' }, spans),
+      h('div', { class: 'actions' }, btn(t('so_continue'), resume, 'ghost small')));
     coachEl.hidden = false;
+    try { coachEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {}
+    (async () => {
+      await wait(500);
+      for (let i = 0; i < spans.length; i++) {
+        if (!live()) return;
+        spans.forEach((x, j) => { x.classList.toggle('lit', j === i); x.classList.toggle('past', j < i); });
+        await say('en', words[i].en); if (!live()) return;
+        await wait(1600);   // your turn: say it back
+      }
+      if (!live()) return;
+      spans.forEach(x => { x.classList.remove('lit'); x.classList.add('past'); });
+      await wait(400);
+      if (live()) resume();
+    })();
   }
   /* the video never arrived (no connection, or YouTube is blocked on this network): say so instead of a dead picture */
   setTimeout(() => {
