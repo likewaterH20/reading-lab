@@ -8,6 +8,15 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-12-02: deploys reach phones at once (he saw the old lesson list after a push)
+
+GitHub Pages sends `cache-control: max-age=600`, so for up to 10 minutes after a push a browser can
+run the OLD scripts (or a mix of old and new). index.html now loads the six scripts through a small
+loader: it fetches `version.txt` with no-store, then loads each file as `file.js?v=<version>`.
+**Before every deploy commit run `tools/stamp.sh`** (writes version.txt from the files' content).
+index.html itself (inline CSS + loader) can still be up to 10 minutes old; the loader is generic, so
+that only delays CSS changes, never mixes script versions.
+
 ## 2026-12-02 late night: minimal lesson screen (his word: "all this stuff in the session is not really functioning for me... something more minimal not so much text everywhere")
 
 `soundLessonScreen()` in sounds.js is now: runbar (Lesson n · title, Close), the video, the track, one

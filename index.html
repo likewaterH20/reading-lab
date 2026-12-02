@@ -403,11 +403,19 @@ h2.q { font: 700 clamp(21px, 5vw, 25px)/1.35 var(--read); }
   <div id="meta"></div>
 </div></header>
 <main id="app"></main>
-<script src="content.js"></script>
-<script src="srs.js"></script>
-<script src="core.js"></script>
-<script src="app.js"></script>
-<script src="coach.js"></script>
-<script src="sounds.js"></script>
+<script>
+/* ALWAYS THE LATEST BUILD (12/2: after a push, phones kept the old code for up to ten minutes, because
+   GitHub Pages lets browsers cache every file for 600 s). version.txt is fetched fresh on every open and
+   each script is loaded as file.js?v=<version>, so a new build reaches the learner the moment it is live,
+   and old and new files never mix. If version.txt cannot be read (offline), the cached files still load. */
+(function () {
+  var files = ['content.js', 'srs.js', 'core.js', 'app.js', 'coach.js', 'sounds.js'];
+  function load(v) {
+    files.forEach(function (f) { var s = document.createElement('script'); s.src = f + (v ? '?v=' + v : ''); s.async = false; document.body.appendChild(s); });
+  }
+  fetch('version.txt?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; })
+    .then(function (v) { load(String(v).trim().replace(/[^\w.-]/g, '')); }, function () { load(''); });
+})();
+</script>
 </body>
 </html>
