@@ -480,6 +480,18 @@ function decorate(q) {
   }
   return out;
 }
+/* HOW LONG TODAY WILL TAKE (12/2: the card said "about 7 minutes" for a practice that had grown to about
+   12). Seconds per step, from the simulated learner's clock; checked against it day by day. */
+function estimateMinutes(q) {
+  let s = 0;
+  for (const e of q) {
+    /* calibrated 12/2: the simulated learner's real time per step, plus the listening it skips (voice, model, song) */
+    if (e.warm) s += 40; else if (e.speed) s += 80; else if (e.sing) s += 60;
+    else if (e.read) s += 130; else if (e.practice) s += 100; else if (e.intro) s += 12;
+    else if (e.id) { const k = ITEMS[e.id] && ITEMS[e.id].kind; s += e.mode === 'new' ? (k === 'word' ? (e.use ? 55 : 35) : 20) : 11; }
+  }
+  return Math.max(1, Math.round(s / 60));
+}
 function sessionPreview() {
   const q = buildSession();
   return { due: q.filter(e => e.mode === 'review').length, fresh: q.filter(e => e.mode === 'new').length, q };
@@ -501,7 +513,7 @@ function todayScreen() {
      playing your level IS the session (reviews + this level's words + the
      reading test). Then the arcade. Numbers live in Progress. */
   const plan = nothing ? t('done_today', { w: whenNext() })
-    : [warmDue() ? t('wu_title') : null, speedDue() ? t('sp_title_short') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null, singDue() ? t('sg_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
+    : [warmDue() ? t('wu_title') : null, speedDue() ? t('sp_title_short') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null, singDue() ? t('sg_title') : null].filter(Boolean).join(' · ') + ' · ' + t('min_today', { n: estimateMinutes(pv.q) });
   screen(
     weekCard,
     /* the Sounds of English video course comes first; the arcade was removed at his word (10/15) */

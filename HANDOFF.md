@@ -8,6 +8,15 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-12-02 later: honest time on the level card (his "ok")
+
+The card said "about 7 minutes" whatever was in the practice. `estimateMinutes(q)` in app.js now adds
+seconds per step (warm-up 40, speed check 80, song 60, reading test 130, speed practice 100, card 12,
+new word 35 or 55 with Use it, other new 20, review 11) and the card says "about N minutes today".
+Calibrated against the simulated learner (sim records `promised` and `took` per day): over 14 days it
+promised 8 to 13 for 7 to 12 actually taken, slightly high on purpose because the sim skips listening.
+The separate video lesson and its practice challenges are not in this number.
+
 ## 2026-12-02: How fast can you read? (his go after the @davidreadsfast reel)
 
 `speedFlow()` in coach.js; `{ speed: true }` right after the warm-up in `buildSession()`, once a week

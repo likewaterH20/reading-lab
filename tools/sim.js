@@ -335,9 +335,12 @@ window.__simDone = false; window.__simReport = null;
     TAB = 'today'; render(); await sleep(30);
     /* the level card's one action: today's practice (or one more round) */
     const go = $('.levelcard .actions button');
+    /* what the card promised, to check against the time the practice really took */
+    const promised = (() => { try { return estimateMinutes(buildSession()); } catch (e) { return null; } })(), before = { ...DAYT };
     let steps = 0, sessions = 0;
     if (go && !overBudget()) { go.click(); sessions++; steps += await drive(day, 'daily'); }
     else if (!go) issue(day, 'no session button on home', text());
+    const tookSec = Object.entries(DAYT).filter(([k]) => k !== 'video' && k !== 'practice' && k !== 'dailyRead').reduce((a, [k, v]) => a + v - (before[k] || 0), 0);
     /* the end screen may offer the fix; drive() handled it if he took it. Then the daily read, once. */
     render(); await sleep(30);
     const dr = $('.levelcard .dr-row button');
@@ -352,7 +355,7 @@ window.__simDone = false; window.__simReport = null;
       focus: weakest(2).join('+') || '', pattern: topPattern() || '', practice: P.practice ? 'yes' : '',
       sounds: soundsState().done.length, pracSteps: snd.steps, pracFails: snd.fails,
       mins: Math.round(daySecs() / 6) / 10, split: Object.fromEntries(Object.entries(DAYT).map(([k, v]) => [k, Math.round(v / 6) / 10])),
-      backlog, backlogSeed, pace: P.pace || 1,
+      backlog, backlogSeed, pace: P.pace || 1, promised, took: Math.round(tookSec / 6) / 10,
       taught: Object.values(MEM).filter(m => m && m.taught).length, warm: (LOG.filter(x => x.kind === 'warmup' && x.speed).pop() || {}).speed || null,
       steps, minutes: Math.round(PSHIFT / 60000 * 10) / 10, errors: errsAt() - e0 });
     wpm = Math.round(wpm + 2 + rnd() * 2);   // he gets a little faster every day he reads

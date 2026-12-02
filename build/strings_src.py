@@ -92,6 +92,7 @@ UI = {
 
  "daily":       {"en": "Daily", "es": "Diario"},
  "daily_len":   {"en": "about 7 minutes", "es": "unos 7 minutos"},
+ "min_today":   {"en": "about {n} minutes today", "es": "unos {n} minutos hoy"},
  "play":        {"en": "Play", "es": "Jugar"},
  "play_sub":    {"en": "Pass a level's reading test to open the next", "es": "Aprueba la lectura de un nivel para abrir el siguiente"},
  "best_open":   {"en": "{g} is open", "es": "{g} está abierto"},
