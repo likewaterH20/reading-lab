@@ -232,6 +232,12 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .letters span { width: 40px; height: 44px; display: grid; place-items: center; border-radius: var(--r); background: var(--panel-2); font: 700 22px/1 var(--read); color: var(--muted); transition: background .15s, color .15s; }
 .letters span.lit { background: var(--accent); color: var(--accent-ink); }
 .letters span.past { color: var(--text); }
+/* How fast can you read: one word at a time on a paper card, the level between rounds */
+.rsvp { background: #f3efe4; color: #16140f; border-radius: var(--r); min-height: 190px; display: grid; place-items: center; padding: 24px 16px; box-shadow: var(--shadow); }
+.rsvp-word { font: 700 clamp(32px, 9.5vw, 46px)/1.2 var(--read); text-align: center; min-height: 1.2em; overflow-wrap: anywhere; }
+.rsvp-level { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.rsvp-level b { font: 700 clamp(56px, 17vw, 88px)/1 var(--read); letter-spacing: -.02em; }
+.rsvp-level span { font-size: 14px; color: #5b564b; }
 /* Sing it: one big line at a time, the next one quiet underneath */
 .karaoke { display: flex; flex-direction: column; gap: 14px; padding: 8px 0; }
 .kline { margin: 0; font: 600 clamp(24px, 6.6vw, 34px)/1.4 var(--read); color: var(--reading); }

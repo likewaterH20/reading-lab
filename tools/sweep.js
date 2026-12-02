@@ -75,6 +75,38 @@ window.__layout = label => { const W = innerWidth, bad = [];
       if (PRAC || document.querySelector('.stage.practice')) log.push('PRACTICE CAME BACK after home ' + tag); } catch (e) { log.push('THROW ' + tag + ' practice home: ' + e.message); }
     /* video buttons tapped before the player is ready must not throw */
     try { startSoundLesson(1); await sleep(60); SOUND.onTime(30); const row = document.querySelector('.blocklist .wrow'); if (row) row.click(); for (let s = 0; s < 400 && SOUND; s += 2) SOUND.onTime(s); if (SOUND) leaveSoundLesson(); n++; }   /* reaching the sign-off closes the lesson by itself */ catch (e) { log.push('THROW ' + tag + ' video buttons: ' + e.message); SOUND = null; }
+    /* How fast can you read (12/2): weekly, right after the warm-up, readers only; climbs on right answers, stops after two misses */
+    try { RUN = null; LOG = LOG.filter(x => x.kind !== 'speedcheck'); P.speedSkip = null; P.speedBest = 0;
+      const q0 = buildSession(), at = q0.findIndex(e => e.speed);
+      if (canRead() && at < 0) log.push('SPEED CHECK missing from the session ' + tag);
+      if (!canRead() && at >= 0) log.push('SPEED CHECK offered to someone not reading yet ' + tag);
+      if (at > 1) log.push('SPEED CHECK is not right after the warm-up ' + tag);
+      if (canRead()) {
+        RSVP_SCALE = 0.01;
+        const after = { id: CONTENT.core[7], mode: 'review' };
+        const until = async (fn, ms = 6000) => { const t0 = performance.now(); while (performance.now() - t0 < ms) { if (fn()) return true; await sleep(20); } return false; };
+        startRun([{ speed: true }, after]); n++; await sleep(60); __layout(tag + ' speed intro');
+        document.querySelector('main [data-primary]').click();
+        /* right, right, then wrong twice: speed = level 2 */
+        for (const right of [true, true, false, false]) {
+          if (!await until(() => SPEEDCHK.phase === 'question' && document.querySelectorAll('main .choice').length && !document.querySelector('main .choice.right, main .choice.wrong'))) { log.push('SPEED CHECK no question ' + tag); break; }
+          __layout(tag + ' speed question');
+          const it = SPEEDCHK.it, want = it.a[it.correct], cs = [...document.querySelectorAll('main .choice')];
+          (right ? cs.find(c => c.textContent === want) : cs.find(c => c.textContent !== want)).click();
+          await sleep(60);
+        }
+        if (!await until(() => SPEEDCHK.phase === 'end')) log.push('SPEED CHECK did not finish ' + tag);
+        __layout(tag + ' speed result');
+        const e = LOG.filter(x => x.kind === 'speedcheck').pop();
+        if (!e || e.wpm !== 250 || e.level !== 2 || e.ids.length !== 4) log.push('SPEED CHECK log wrong ' + tag + ' ' + JSON.stringify(e));
+        if (P.speedBest !== 250) log.push('SPEED CHECK best not kept ' + tag);
+        if (speedDue()) log.push('SPEED CHECK still due after it was done ' + tag);
+        document.querySelector('main [data-primary]').click(); await sleep(60);
+        if (!RUN || RUN.q[RUN.i] !== after) log.push('SPEED CHECK did not move on ' + tag);
+        TAB = 'progress'; RUN = null; render(); if (!/250/.test(document.querySelector('main').innerText)) log.push('SPEED CHECK not on Progress ' + tag);
+        TAB = 'today'; RSVP_SCALE = 1; }
+      stopVoice(); RUN = null;
+    } catch (e) { log.push('THROW ' + tag + ' speed: ' + e.message); RUN = null; RSVP_SCALE = 1; }
     /* Sing it (11/30): in the session once a day near the end; one line with and without a microphone; the song moves on */
     try { RUN = null; LOG = LOG.filter(x => x.kind !== 'sing'); P.singSkip = null;
       const q0 = buildSession(), si = q0.findIndex(e => e.sing);

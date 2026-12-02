@@ -37,6 +37,7 @@ window.__simDone = false; window.__simReport = null;
     window.autoNext = (host, fn) => realAuto(host, fn, 25);
     window.wait = ms => sleep(Math.min(ms, 10));
     window.playSpan = async (x, t0, t1, on) => { if (on) on(-1); };
+    RSVP_SCALE = 0.02;
   }
   /* the pane has no microphone: Mateo takes the no-mic path everywhere (mock-sr would otherwise open the out-loud read) */
   MIC.srOff = true;
@@ -76,7 +77,7 @@ window.__simDone = false; window.__simReport = null;
   let DAYT = {}; const spend = (cat, secs) => { DAYT[cat] = (DAYT[cat] || 0) + secs; };
   const daySecs = () => Object.values(DAYT).reduce((a, b) => a + b, 0);
   const overBudget = () => !!S.budget && daySecs() >= S.budget * 60;
-  const COST = [[/^warm/, 0], [/^sing/, 7], [/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
+  const COST = [[/^warm/, 0], [/^sing/, 7], [/^speed/, 12], [/^type ok/, 7], [/^type miss/, 15], [/^use/, 30], [/^sentence/, 25], [/^tile/, 1.6], [/^choice/, 6], [/^start read/, 2], [/^skip listen/, 1], [/^daily read done/, 2], [/^takes the fix/, 3], [/^primary/, 5], [/^next/, 5]];
   const weakHits = [];   // every spelling answer on a double-letter word: [day, right]
 
   /* ---- Mateo's head ---- */
@@ -111,6 +112,18 @@ window.__simDone = false; window.__simReport = null;
     const e = RUN && RUN.q[RUN.i];
     const it = e && e.id ? ITEMS[e.id] : null;
     const inp = $('input.answer'), area = $('textarea.answer'), tiles = $$('.tile:not(:disabled)'), choices = $$('.choice');
+    /* how fast can you read (12/2): he understands one word at a time up to about 1.8 times his normal pace */
+    if (e && e.speed) {
+      const S = window.SPEEDCHK, cs = $$('main .choice');
+      if (S && S.phase === 'question' && cs.length && !$('main .choice.right, main .choice.wrong')) {
+        const lv = SPEED_LADDER.find(w => document.querySelector('main .eyebrow').textContent.includes(String(w))) || 200;
+        const ok = chance(lv <= wpm * 1.8 ? 0.9 : 0.3), want = S.it.a[S.it.correct];
+        (ok ? cs.find(c => c.textContent === want) : cs.find(c => c.textContent !== want)).click();
+        return 'speed answer ' + (ok ? 'ok' : 'miss');
+      }
+      const b = $('main [data-primary]'); if (b && (!S || S.phase === 'intro' || S.phase === 'end')) { b.click(); return 'speed ' + b.textContent; }
+      return null;
+    }
     /* the song near the end of the practice (11/30): he has no microphone here, so he sings along with the light */
     if (e && e.sing) { const b = $('main [data-primary]'); if (b) { b.click(); return 'sing ' + b.textContent; } return null; }
     /* the warm-up opens the level practice (11/30): read the common words at his pace, mark the shaky ones */

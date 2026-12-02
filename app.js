@@ -436,6 +436,8 @@ function buildSession() {
   if (P.practice && canRead() && !LOG.some(x => x.kind === 'practice' && today(new Date(x.t)) === today())) q.unshift({ practice: true });
   /* the day's warm-up opens the level practice: common words first, then the level's own work */
   if (warmDue()) q.unshift({ warm: true });
+  /* once a week, right after the warm-up: how fast can you read, with understanding */
+  if (speedDue()) q.splice(q[0] && q[0].warm ? 1 : 0, 0, { speed: true });
   /* the reading test at your grade sits before the last, easiest review.
      Speed practice replaces it, but never for more than two days in a row:
      a learner below the speed target still gets a real test every third day. */
@@ -455,7 +457,7 @@ function buildSession() {
 function decorate(q) {
   const out = [], shown = new Set();
   for (const e of q) {
-    if (e.read || e.practice || e.warm || e.sing) { out.push(e); continue; }
+    if (e.read || e.practice || e.warm || e.sing || e.speed) { out.push(e); continue; }
     const it = ITEMS[e.id];
     if (e.mode === 'new') {
       if (it.kind === 'cog' && !SEEN['rule:' + it.rule] && !shown.has('rule:' + it.rule)) { out.push({ intro: 'rule', key: it.rule }); shown.add('rule:' + it.rule); }
@@ -499,7 +501,7 @@ function todayScreen() {
      playing your level IS the session (reviews + this level's words + the
      reading test). Then the arcade. Numbers live in Progress. */
   const plan = nothing ? t('done_today', { w: whenNext() })
-    : [warmDue() ? t('wu_title') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null, singDue() ? t('sg_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
+    : [warmDue() ? t('wu_title') : null, speedDue() ? t('sp_title_short') : null, t('due_n', { n: pv.due }), t('new_n', { n: pv.fresh }), canRead() ? t('rd_title') : null, singDue() ? t('sg_title') : null].filter(Boolean).join(' · ') + ' · ' + t('daily_len');
   screen(
     weekCard,
     /* the Sounds of English video course comes first; the arcade was removed at his word (10/15) */
@@ -607,6 +609,7 @@ function runScreen() {
     host));
   if (e.intro) return introCard(host, e);
   if (e.sing) return singFlow(host);
+  if (e.speed) return speedFlow(host);
   if (e.warm) return startWarm({ host, done: () => { if (RUN && RUN.q[RUN.i] === e) nextEntry(); } });
   if (e.read) return readFlow(host, e.read);
   if (e.practice) return practiceFlow(host, e);
@@ -1492,6 +1495,7 @@ function progressScreen() {
   const line = reads.length > 1
     ? [h('div', { class: 'eyebrow' }, t('p_speed')), lineChart(reads.map(x => x.speed || x.wpm), v => Math.round(v) + ' ' + t(oralMode ? 'rd_wcpm' : 'rd_wpm'))]
     : owns.length > 1 ? [h('div', { class: 'eyebrow' }, t('owned')), lineChart(owns, v => String(Math.round(v)))] : null;
+  const speedLine = P.speedBest ? t('p_speedcheck', { w: P.speedLast || P.speedBest, b: P.speedBest }) : null;
   const sentence = perDay > 0 ? t('p_forecast', { n: Math.round(perDay * 30) }) : writes.length >= 10 && acc(lastHalf) > acc(firstHalf) ? t('p_write') + ': ' + acc(firstHalf) + '% → ' + acc(lastHalf) + '%' : t(keys.length === 1 ? 'p_sessions_1' : 'p_sessions_n', { n: keys.length });
   screen(
     P.name ? h('div', { class: 'eyebrow' }, t('p_of', { n: P.name })) : null,
@@ -1502,6 +1506,7 @@ function progressScreen() {
         h('div', { class: 'stat big' }, h('b', null, sounds + ' / ' + CONTENT.sounds.length), h('span', null, t('p_sounds'))),
         h('div', { class: 'stat big' }, h('b', null, String(ownedIds().length)), h('span', null, t('owned')))),
       line,
+      speedLine ? h('p', { class: 'note' }, speedLine) : null,
       h('p', { class: 'note' }, sentence)));
 }
 /* WHERE YOU NEED HELP (his 11/29 word: "the app is smart enough to know where the learner needs more help

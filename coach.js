@@ -651,3 +651,103 @@ async function singFlow(host) {
     h('p', { class: 'note' }, t(S.mode === 'along' ? 'sg_along_how' : 'sg_mic_how')),
     h('div', { class: 'actions' }, btn(t('wu_skip'), skip, 'ghost'), primary(t('start'), () => line())));
 }
+
+/* ============================ HOW FAST CAN YOU READ? ============================
+   His 12/2 go, after a reel that flashes words up to 1,000 a minute and never checks understanding.
+   This is the honest version: words flash one at a time (the same one-word display), each level a
+   little faster, and after every level one question about what just flashed. Your speed is the fastest
+   level you still understood. The ladder stops at 500, the same ceiling as the reading test: past it,
+   one-word-at-a-time reading trades understanding for speed (Rayner and colleagues' 2016 review).
+   Once a week, inside the level practice, right after the warm-up. Readers only. */
+const SPEED_LADDER = [200, 250, 300, 350, 400, 450, 500];
+let RSVP_SCALE = 1;   // tests shrink every pause with this; the learner never sees it
+const speedLogs = () => LOG.filter(x => x.kind === 'speedcheck');
+const speedDue = () => !!P && canRead() && P.speedSkip !== today() && dayNumber() >= 2
+  && (() => { const l = speedLogs().pop(); return !l || Date.now() - l.t >= 7 * 864e5; })();
+/* sentences the learner has not met yet first (so the question tests the reading, not their memory) */
+function speedFacts() {
+  const used = new Set(speedLogs().flatMap(x => x.ids || []));
+  const n = it => it.en.split(/\s+/).length;
+  const ok = CONTENT.facts.map(id => ITEMS[id]).filter(it => it && it.q && it.a && it.a.length >= 2 && n(it) >= 9 && n(it) <= 24 && !used.has(it.id));
+  const mix = a => a.map(x => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map(x => x[1]);
+  return [...mix(ok.filter(it => !CARDS[it.id])), ...mix(ok.filter(it => CARDS[it.id]))];
+}
+async function speedFlow(host) {
+  const my = RUN.screen, run = RUN;
+  const alive = () => RUN === run && RUN.screen === my;
+  const leave = () => { if (alive()) nextEntry(); };
+  const pause = ms => wait(ms * RSVP_SCALE);
+  const facts = speedFacts();
+  if (facts.length < 3) return nextEntry();
+  let fi = 0, lv = 0, misses = 0, best = -1;
+  const ids = [];
+  const S = window.SPEEDCHK = { it: null, phase: 'intro' };
+  const rsvp = (...k) => h('div', { class: 'rsvp' }, ...k);
+  const big = (top, num) => h('div', { class: 'rsvp-level' }, h('span', null, top), h('b', null, num), h('span', null, t('sp_wpm_u')));
+  const skip = () => { P.speedSkip = today(); save(); leave(); };
+
+  const finish = () => {
+    if (!alive()) return;
+    S.phase = 'end';
+    const wpm = best >= 0 ? SPEED_LADDER[best] : null;
+    const prev = speedLogs().filter(x => x.wpm).pop();
+    LOG.push({ t: Date.now(), kind: 'speedcheck', level: best + 1, wpm, ids, tries: fi });
+    if (wpm && wpm > (P.speedBest || 0)) P.speedBest = wpm;
+    P.speedLast = wpm || 0;
+    snapshot(); save();
+    const text = wpm ? t('sp_share_text', { w: wpm }) : '';
+    const shareBtn = wpm ? btn(t('sp_share'), async () => {
+      const url = location.origin + location.pathname;
+      try {
+        if (navigator.share) await navigator.share({ text, url });
+        else { await navigator.clipboard.writeText(text + ' ' + url); shareBtn.textContent = t('sp_copied'); }
+      } catch {}
+    }, 'ghost') : null;
+    mount(host, h('div', { class: 'eyebrow ok' }, t('sp_title')),
+      rsvp(big(wpm ? t('sp_level', { n: best + 1 }) : t('sp_title_short'), wpm ? String(wpm) : '< 200')),
+      h('p', { class: 'lead' + (wpm ? ' opened' : '') }, wpm ? (wpm >= SPEED_LADDER[SPEED_LADDER.length - 1] ? t('sp_top') : t('sp_result', { w: wpm })) : t('sp_none')),
+      h('p', { class: 'note' }, prev && wpm ? t('sp_prev', { a: prev.wpm, b: wpm }) : t('sp_avg')),
+      h('div', { class: 'actions' }, shareBtn, primary(t('next'), leave)));
+  };
+
+  const round = async () => {
+    if (!alive()) return;
+    if (lv >= SPEED_LADDER.length || fi >= facts.length) return finish();
+    const wpm = SPEED_LADDER[lv], it = facts[fi++];
+    ids.push(it.id); S.it = it; S.phase = 'flash';
+    const head = h('div', { class: 'eyebrow' }, t('sp_level', { n: lv + 1 }) + ' · ' + t('sp_wpm', { w: wpm }));
+    /* the level, big, then the words */
+    mount(host, h('div', { class: 'eyebrow' }, t('sp_title')), rsvp(big(t('sp_level', { n: lv + 1 }), String(wpm))));
+    await pause(1300); if (!alive()) return;
+    const wordEl = h('div', { class: 'rsvp-word', translate: 'no', lang: 'en' }, '');
+    mount(host, head, rsvp(wordEl));
+    await pause(500); if (!alive()) return;
+    const base = 60000 / wpm;
+    for (const w of it.en.split(/\s+/)) {
+      if (!alive()) return;
+      wordEl.textContent = w;
+      /* a beat longer on a long word and at a comma or full stop, as every one-word reader does */
+      await pause(base * (/[.,;:!?]$/.test(w) ? 1.6 : w.length > 8 ? 1.25 : 1));
+    }
+    if (!alive()) return;
+    /* one question about what just flashed; no clock on the answer */
+    S.phase = 'question';
+    const opts = it.a.map((a, i) => ({ a, ok: i === it.correct })).sort(() => Math.random() - 0.5);
+    let done = false;
+    const btns = opts.map(o => h('button', { class: 'choice', onclick: ev => {
+      if (done || !alive()) return; done = true;
+      ev.currentTarget.classList.add(o.ok ? 'right' : 'wrong');
+      if (!o.ok) btns[opts.findIndex(x => x.ok)].classList.add('right');
+      if (o.ok) { best = lv; lv++; misses = 0; } else misses++;
+      host.appendChild(h('p', { class: 'note' }, o.ok ? t('sp_right') : misses >= 2 ? t('sp_stop') : t('sp_miss')));
+      setTimeout(() => { if (!alive()) return; if (misses >= 2) finish(); else round(); }, (o.ok ? 900 : 1700) * Math.max(RSVP_SCALE, 0.02));
+    } }, h('b', null, o.a)));
+    mount(host, head, h('h2', { class: 'q' }, it.q), h('div', { class: 'choices' }, btns));
+  };
+
+  mount(host, h('div', { class: 'eyebrow' }, t('sp_title_short')),
+    h('h2', null, t('sp_title')),
+    h('p', { class: 'lead' }, t('sp_how')),
+    h('p', { class: 'note' }, t('sp_avg')),
+    h('div', { class: 'actions' }, btn(t('wu_skip'), skip, 'ghost'), primary(t('start'), () => round())));
+}

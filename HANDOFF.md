@@ -8,6 +8,19 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-12-02: How fast can you read? (his go after the @davidreadsfast reel)
+
+`speedFlow()` in coach.js; `{ speed: true }` right after the warm-up in `buildSession()`, once a week
+(`speedDue()`: readers, practised 2+ days, 7 days since the last check, `P.speedSkip`). Ladder
+`SPEED_LADDER` 200 to 500 by 50 (500 = the app's reading ceiling). Each level: a level card, then a
+fact sentence flashed one word at a time (unseen facts first, never one used in an earlier check;
++60% at punctuation, +25% on long words), then its 4-choice question with no clock. Right = next
+level; two misses in a row = stop. Result = fastest level understood; `P.speedBest`, `P.speedLast`,
+LOG kind `speedcheck` {level, wpm, ids, tries}; Share button (navigator.share, else copy). Progress
+shows "Speed check: N words a minute, understood. Best M." It does not feed the speed skill (one
+word at a time is not normal reading). `RSVP_SCALE` shrinks every pause for tests (sweep 0.01, sim 0.02).
+Known limit: 4 choices means a guess passes 1 time in 4; two misses in a row stops a lucky run.
+
 ## 2026-11-30 later still: Sing it (karaoke), his go after "how can we make it more game like and memorable"
 
 `singFlow()` in coach.js, `{ sing: true }` second to last in `buildSession()` once a day (`singDue()`,
