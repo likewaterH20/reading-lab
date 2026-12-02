@@ -228,6 +228,14 @@ button.chip.on { color: var(--accent-ink); background: var(--accent); }
 .vtrack b { position: absolute; top: 0; width: 2px; height: 100%; background: var(--text); opacity: .35; }
 .vctl { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .vctl .vtime { color: var(--muted); font-size: 14px; margin-left: auto; font-variant-numeric: tabular-nums; }
+/* the minimal lesson (12/2): a caption line, the coach on top of the video */
+.lesson .runbar .eyebrow { flex: 1 1 auto; }
+.vlive { display: flex; flex-direction: column; gap: 10px; min-height: 1.5em; }
+.vcap { margin: 0; color: var(--text); font: 400 18px/1.45 var(--read); }
+.vcoach { position: absolute; inset: 0; z-index: 3; background: rgba(16, 33, 28, .94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 12px; text-align: center; }
+.vcoach[hidden] { display: none; }
+.vcoach p { margin: 0; color: var(--muted); font-size: 15px; }
+.vcoach .letters { justify-content: center; }
 .letters { display: flex; flex-wrap: wrap; gap: 6px; }
 .letters span { width: 40px; height: 44px; display: grid; place-items: center; border-radius: var(--r); background: var(--panel-2); font: 700 22px/1 var(--read); color: var(--muted); transition: background .15s, color .15s; }
 .letters span.lit { background: var(--accent); color: var(--accent-ink); }

@@ -145,53 +145,36 @@ function soundLessonScreen() {
   mount(box, host, poster, shield);
   const fill = h('i'), track = h('div', { class: 'vtrack', onclick: e => { const r = track.getBoundingClientRect(); seek((e.clientX - r.left) / r.width * dur()); } }, fill,
     blocks.filter(b => b.kind === 'say').map(b => h('b', { style: `left:${100 * b.t / L.duration}%` })));
+  /* MINIMAL LESSON SCREEN (12/2, his word: "not so much text everywhere"). The video, a thin track, one
+     line of what is being taught (with the letters or words lighting up when there are any), a speaker,
+     the speed, the time. No cards of tips, lists or advice under it; the coach pause sits on the video. */
   const timeEl = h('span', { class: 'vtime' }, '0:00 / ' + fmtTime(L.duration));
-  const playBtn = btn(t('so_play'), () => toggle(), 'ghost');
-  const loopBtn = btn(t('so_loop'), () => toggleLoop(), 'ghost');
-  const coachBtn = btn(t('so_coach_on'), () => { S.coach = !S.coach; coachBtn.classList.toggle('on', S.coach); }, 'ghost' + (S.coach ? ' on' : ''));
-  /* two speeds, and the lesson starts at the faster-than-normal one (his word: "this video is a little slow") */
-  const RATES = { normal: 1.25, fast: 1.5 };
-  const setRate = r => { P.soundsRate = r; save(); if (S.ready) S.yt.setPlaybackRate(r); rateN.classList.toggle('on', r === RATES.normal); rateF.classList.toggle('on', r === RATES.fast); };
-  const rateN = btn(t('so_speed_n'), () => setRate(RATES.normal), 'ghost small');
-  const rateF = btn(t('so_speed_f'), () => setRate(RATES.fast), 'ghost small');
-  /* volume by the video (his 10/31 word): a speaker to mute, a slider for the level.
-     An iPhone ignores page volume (the side buttons rule), so there it is mute only. */
-  const vol = P.soundsVol == null ? 100 : P.soundsVol;
+  const playBtn = { textContent: '' }, loopBtn = { classList: { add() {}, remove() {} } };   // kept for older hooks; no buttons on screen
+  /* two speeds in one button: tap to switch (his word: "this video is a little slow") */
+  const RATES = [1.25, 1.5];
+  const rateBtn = btn('', () => setRate(RATES[(RATES.indexOf(P.soundsRate || 1.25) + 1) % RATES.length]), 'ghost small vrate');
+  const setRate = r => { P.soundsRate = r; save(); if (S.ready) S.yt.setPlaybackRate(r); rateBtn.textContent = r + '×'; };
   const spk = muted => s('svg', { viewBox: '0 0 24 24', width: 20, height: 20, 'aria-hidden': 'true' },
     s('path', { d: 'M4 9h4l5-4v14l-5-4H4z', fill: 'currentColor' }),
     muted ? s('path', { d: 'M16 9l5 6M21 9l-5 6', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', fill: 'none' })
           : s('path', { d: 'M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12', stroke: 'currentColor', 'stroke-width': 1.8, fill: 'none', 'stroke-linecap': 'round' }));
   const muteBtn = h('button', { class: 'ghost small vmute', 'aria-label': t('vol_mute') });
-  const slider = IOS ? null : h('input', { type: 'range', class: 'vslider', min: 0, max: 100, step: 5, value: vol, 'aria-label': t('vol_level') });
   const setMute = m => { P.soundsMuted = m; save(); mount(muteBtn, spk(m)); muteBtn.classList.toggle('on', m); if (S.ready) { m ? S.yt.mute() : S.yt.unMute(); } };
   muteBtn.onclick = () => setMute(!P.soundsMuted);
-  if (slider) slider.oninput = () => { const v = +slider.value; P.soundsVol = v; save(); if (S.ready) S.yt.setVolume(v); if (v > 0 && P.soundsMuted) setMute(false); };
   mount(muteBtn, spk(!!P.soundsMuted));
-  const live = h('div', { class: 'card' });
-  const coachEl = h('div', { class: 'coachbox', hidden: true });
-  const finish = primary(t('so_finish'), () => finishSoundLesson());
-  /* under the video, the learning layer (his word: "use the underneath area for more tips and
-     repetition advice like the arabic app"): what is happening now, the lesson's blocks to tap
-     and loop, the Spanish-speaker tip, and how to practise */
-  const blockRows = h('div', { class: 'list blocklist' }, blocks.map(b => { const row = h('button', { class: 'wrow', onclick: () => { seek(b.t); playVid(); } },
-    h('span', { class: 'd' }, fmtTime(b.t)), h('span', { class: 'g' }, P.lang === 'es' ? b.es : b.en)); row._block = b; return row; }));
-  const blocksCard = blocks.length ? h('div', { class: 'card' }, h('div', { class: 'eyebrow' }, t('so_blocks')),
-    startAt > 0 ? h('p', { class: 'note' }, t('so_trim')) : null, blockRows) : null;
-  const tipsCard = h('div', { class: 'card' },
-    L.tip ? [h('div', { class: 'eyebrow' }, t('so_tip')), h('p', { class: 'lead' }, P.lang === 'es' ? L.tip.es : L.tip.en)] : null,
-    h('div', { class: 'eyebrow' }, t('so_how')),
-    ['so_rep1', 'so_rep2', 'so_rep3', 'so_rep4'].map(k => h('p', { class: 'note focus' }, t(k))));
-  mount(APP(), h('section', { class: 'screen run' },
-    h('div', { class: 'runbar' }, h('span', { class: 'eyebrow' }, t('so_lesson', { n: L.n })), h('span', { style: 'flex:1' }), h('button', { class: 'ghost small', onclick: () => leaveSoundLesson(), 'aria-label': t('close_x') }, t('close_x'))),
-    h('h2', null, P.lang === 'es' ? L.es : L.title),
+  const live = h('div', { class: 'vlive' });
+  /* the coach pause lives ON the video, so nothing new appears below it */
+  const coachEl = h('div', { class: 'vcoach', hidden: true });
+  box.appendChild(coachEl);
+  mount(APP(), h('section', { class: 'screen run lesson' },
+    h('div', { class: 'runbar' }, h('span', { class: 'eyebrow' }, t('so_lesson', { n: L.n }) + ' · ' + (P.lang === 'es' ? L.es : L.title)), h('span', { style: 'flex:1' }),
+      h('button', { class: 'ghost small', onclick: () => leaveSoundLesson(), 'aria-label': t('close_x') }, t('close_x'))),
     box, track,
-    /* minimal (his 10/31 word): tap the video to play or pause; no Play / −5 / +5 buttons */
-    h('div', { class: 'vctl' }, h('span', { class: 'vvol' }, muteBtn, slider), rateN, rateF, loopBtn, coachBtn, timeEl),
-    live, coachEl,
-    h('div', { class: 'actions' }, finish),
-    blocksCard, tipsCard));
-  S.ui = { blockRows };
-  setRate(P.soundsRate || RATES.normal);
+    h('div', { class: 'vctl' }, muteBtn, rateBtn, timeEl),
+    live,
+    h('div', { class: 'actions' }, btn(t('so_finish'), () => finishSoundLesson(), 'ghost small'))));
+  S.ui = {};
+  setRate(P.soundsRate || RATES[0]);
   Object.assign(S.ui, { box, fill, timeEl, playBtn, loopBtn, live, coachEl });
   renderLive(null);
   /* the player is only usable once YouTube says it is ready: a tap before that must not throw */
@@ -218,7 +201,7 @@ function soundLessonScreen() {
     if (S.loop && s >= S.loop.b && S.ready) S.yt.seekTo(S.loop.a, true);
     let cur = null; for (const b of blocks) { if (b.t <= s) cur = b; else break; }
     if (cur !== S.cur) {
-      const prev = S.cur; S.cur = cur; renderLive(cur); for (const row of S.ui.blockRows.children) row.classList.toggle('now', row._block === cur);
+      const prev = S.cur; S.cur = cur; renderLive(cur);
       /* played through into the sign-off: the lesson is done, on to the practice */
       if (cur && cur.t >= endAt && endAt < L.duration && prev === blocks[blocks.length - 2] && !S.loop) return finishSoundLesson();
     }
@@ -232,13 +215,11 @@ function soundLessonScreen() {
     let idx = -1; b.marks.forEach((m, i) => { if (m.t <= s) idx = i; });
     spans.forEach((sp, i) => { sp.classList.toggle('lit', i === idx); sp.classList.toggle('past', i < idx); });
   }
+  /* one line: what is being taught right now, and the letters or words that light up as he says them */
   function renderLive(b) {
-    if (!b) return mount(live, h('div', { class: 'eyebrow' }, t('so_title')), h('p', { class: 'lead' }, P.lang === 'es' ? L.es : L.title));
-    mount(live,
-      h('div', { class: 'eyebrow' }, b.kind === 'say' ? t('so_say') : b.kind === 'rule' ? t('so_rule') : t('so_lesson', { n: L.n })),
-      h('p', { class: 'lead' }, P.lang === 'es' ? b.es : b.en),
-      b.marks ? h('div', { class: 'letters' + (b.marks.some(m => m.x.length > 1) ? ' words' : ''), translate: 'no', lang: 'en' }, b.marks.map(m => h('span', null, m.x))) : null,
-      h('div', { class: 'row' }, btn(t('so_again'), () => { seek(b.t); playVid(); }, 'ghost small')));
+    if (!b || b.kind === 'intro') return mount(live);
+    mount(live, h('p', { class: 'vcap' }, P.lang === 'es' ? b.es : b.en),
+      b.marks ? h('div', { class: 'letters' + (b.marks.some(m => m.x.length > 1) ? ' words' : ''), translate: 'no', lang: 'en' }, b.marks.map(m => h('span', null, m.x))) : null);
   }
   /* THE COACH PAUSE, made simple (12/2, his word: "the coach pauses is super complex and distract me from
      the lesson"). It was a box of four choices. Now it runs itself: the video stops, the words appear,
@@ -251,11 +232,10 @@ function soundLessonScreen() {
     const live = () => SOUND === S && S.coachTok === tok && !coachEl.hidden;
     const resume = () => { if (S.coachTok !== tok) return; S.coachTok++; coachEl.hidden = true; stopVoice(); playVid(); };
     const spans = words.map(w => h('span', null, w.en));
-    mount(coachEl, h('div', { class: 'eyebrow ok' }, t('so_coach_say')),
+    mount(coachEl, h('p', null, t('so_coach_say')),
       h('div', { class: 'letters words', translate: 'no', lang: 'en' }, spans),
-      h('div', { class: 'actions' }, btn(t('so_continue'), resume, 'ghost small')));
+      btn(t('so_continue'), resume, 'ghost small'));
     coachEl.hidden = false;
-    try { coachEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch {}
     (async () => {
       await wait(500);
       for (let i = 0; i < spans.length; i++) {

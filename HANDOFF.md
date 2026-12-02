@@ -8,6 +8,16 @@ javascript, audio/manifest.json json, a clip audio/mpeg. HTTPS means the mic
 works on phones. The "ink and paper" stylesheet shipped with it (his "go" was
 "update the app and lets start testing for it to go up live today").
 
+## 2026-12-02 late night: minimal lesson screen (his word: "all this stuff in the session is not really functioning for me... something more minimal not so much text everywhere")
+
+`soundLessonScreen()` in sounds.js is now: runbar (Lesson n · title, Close), the video, the track, one
+row (speaker, one speed button that switches 1.25x / 1.5x, time), one caption line for the current
+card (`.vlive .vcap`, nothing for intro cards) with its letters or words lighting up, and a small
+"Done watching". REMOVED: the live card with eyebrow and "Hear him again", the "In this lesson" list,
+the Spanish-speaker tip card, "How to practise", the Loop and Coach pauses toggles, the volume slider.
+The coach pause is an overlay ON the video (`.vcoach`), still self-running. The tips (`L.tip`, so_rep*)
+still exist in the content if he wants them back somewhere else.
+
 ## 2026-12-02 night: the coach pause runs itself (his word: "the coach pauses is super complex and distract me from the lesson")
 
 `showCoach()` in sounds.js: was a box with Hear him again / Hear the words / Check me / Continue. Now
